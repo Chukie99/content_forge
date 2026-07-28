@@ -1,0 +1,46 @@
+{
+  "youtube": {
+    "search_url": "https://www.youtube.com/results?search_query={query}",
+    "selectors": {
+      "video_container": "ytd-video-renderer",
+      "title": "#video-title",
+      "title_attr": "title",
+      "url": "#video-title",
+      "url_attr": "href",
+      "channel": "#channel-name a",
+      "thumbnail": "img#img",
+      "thumbnail_attr": "src",
+      "views": "#metadata-line span:first-child",
+      "duration": "ytd-thumbnail-overlay-time-status-renderer span"
+    },
+    "base_url": "https://www.youtube.com"
+  },
+  "tiktok": {
+    "search_url": "https://www.tiktok.com/search?q={query}",
+    "selectors": {
+      "video_container": "[data-e2e='search_top-item'], div[class*='DivItemContainer']",
+      "title": "a[data-e2e='search-card-desc-span'], span[class*='SpanText']",
+      "url": "a[href*='/video/']",
+      "url_attr": "href",
+      "author": "span[data-e2e='search-card-user-unique-id'], a[class*='StyledAuthorAnchor']",
+      "thumbnail": "img[class*='StyledVideoCover'], img",
+      "thumbnail_attr": "src",
+      "views": "strong[data-e2e='search-card-like-count']"
+    },
+    "base_url": "https://www.tiktok.com"
+  },
+  "instagram": {
+    "search_url": "https://www.instagram.com/explore/tags/{query}/",
+    "selectors": {
+      "video_container": "article div div div div a",
+      "title": "span[class*='Caption']",
+      "url": "a[href*='/reel/'], a[href*='/p/']",
+      "url_attr": "href",
+      "author": "a[class*='notranslate']",
+      "thumbnail": "img",
+      "thumbnail_attr": "src",
+      "views": "span[class*='Views']"
+    },
+    "base_url": "https://www.instagram.com"
+  }
+}
