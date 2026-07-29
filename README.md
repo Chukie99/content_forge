@@ -9,7 +9,7 @@
 [![Python](https://img.shields.io/badge/Python-3.10+-3776AB?style=for-the-badge&logo=python&logoColor=white)](https://python.org)
 [![PyQt6](https://img.shields.io/badge/PyQt6-6.5+-41CD52?style=for-the-badge&logo=qt&logoColor=white)](https://riverbankcomputing.com/software/pyqt/)
 [![License](https://img.shields.io/badge/License-MIT-yellow?style=for-the-badge)](LICENSE)
-[![AI](https://img.shields.io/badge/AI-OpenRouter%20%7C%20Groq-E8A33D?style=for-the-badge&logo=openai&logoColor=white)](https://openrouter.ai)
+[![AI](https://img.shields.io/badge/AI-6%20Providers-E8A33D?style=for-the-badge&logo=openai&logoColor=white)](https://openrouter.ai)
 
 ![Dark Theme](https://img.shields.io/badge/Theme-Dark%20%2F%20Light-1C2128?style=for-the-badge)
 
@@ -122,9 +122,13 @@
 
 ### Prasyarat
 - Python 3.10 atau lebih baru
-- API Key (gratis):
-  - [OpenRouter](https://openrouter.ai/keys) — daftar gratis
-  - [Groq](https://console.groq.com/keys) — daftar gratis
+- API Key (pilih salah satu atau lebih):
+  - [OpenRouter](https://openrouter.ai/keys) — gratis
+  - [Groq](https://console.groq.com/keys) — gratis
+  - [Gemini](https://aistudio.google.com/apikey) — gratis
+  - [OpenAI](https://platform.openai.com/api-keys) — berbayar
+  - [DeepSeek](https://platform.deepseek.com/api_keys) — murah
+  - [Qwen](https://dashscope.console.aliyun.com/apiKey) — murah
 
 ### Cara Install
 
@@ -217,7 +221,7 @@ python main.py
 | Komponen | Teknologi |
 |----------|-----------|
 | **UI Framework** | PyQt6 |
-| **AI Providers** | OpenRouter, Groq |
+| **AI Providers** | OpenRouter, Groq, Gemini, OpenAI, DeepSeek, Qwen |
 | **Video Source** | Pexels, Pixabay, X/Twitter |
 | **Database** | SQLite |
 | **Video Tool** | yt-dlp |
