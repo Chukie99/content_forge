@@ -1,11 +1,12 @@
 from PyQt6.QtWidgets import (
-    QWidget, QVBoxLayout, QHBoxLayout, QGridLayout, QLabel,
+    QWidget, QVBoxLayout, QHBoxLayout, QLabel,
     QComboBox, QPushButton, QTextEdit, QGroupBox, QFileDialog,
     QMessageBox, QProgressBar, QFrame,
 )
 from PyQt6.QtCore import Qt, QThread, pyqtSignal
 
 from core.script_engine import generate_script, save_script_to_db
+from core.translate_engine import detect_language, translate_text, TARGET_LANGS
 from ui.components.badge import Badge
 from ui.components.spinner import Spinner
 from ui.components.fonts import style_mono
@@ -25,11 +26,31 @@ class Worker(QThread):
 
     def run(self):
         try:
-            s, p = generate_script(self.title, self.summary, self.reason, self.style, self.custom)
+            s, p, err = generate_script(self.title, self.summary, self.reason, self.style, self.custom)
             if s is None:
-                self.error.emit("Tidak ada respons dari AI.")
+                self.error.emit(err or "Tidak ada respons dari AI.")
                 return
             self.finished.emit(s, p or "N/A")
+        except Exception as e:
+            self.error.emit(str(e))
+
+
+class TranslateWorker(QThread):
+    finished = pyqtSignal(str, str)
+    error = pyqtSignal(str)
+
+    def __init__(self, text, target_lang):
+        super().__init__()
+        self.text = text
+        self.target_lang = target_lang
+
+    def run(self):
+        try:
+            result, prov, err = translate_text(self.text, self.target_lang)
+            if err:
+                self.error.emit(err)
+            else:
+                self.finished.emit(result, prov or "N/A")
         except Exception as e:
             self.error.emit(str(e))
 
@@ -47,49 +68,66 @@ class TabScript(QWidget):
         main.setSpacing(6)
 
         grp1 = QGroupBox("Topik Terpilih")
-        g1 = QGridLayout(grp1)
-        g1.setSpacing(4)
-        g1.setContentsMargins(6, 4, 6, 6)
+        g1 = QVBoxLayout(grp1)
+        g1.setSpacing(10)
+        g1.setContentsMargins(10, 8, 10, 10)
 
-        g1.addWidget(QLabel("Judul:"), 0, 0)
+        r1 = QHBoxLayout()
+        r1.setSpacing(12)
+        r1.addWidget(QLabel("Judul:"))
         self.title_label = QLabel("-")
-        g1.addWidget(self.title_label, 0, 1)
+        self.title_label.setStyleSheet("font-weight: 600;")
+        r1.addWidget(self.title_label, 1)
+        g1.addLayout(r1)
 
-        g1.addWidget(QLabel("Ringkasan:"), 1, 0)
+        r2 = QHBoxLayout()
+        r2.setSpacing(12)
+        r2.addWidget(QLabel("Ringkasan:"))
         self.summary_label = QLabel("-")
         self.summary_label.setWordWrap(True)
-        g1.addWidget(self.summary_label, 1, 1)
+        r2.addWidget(self.summary_label, 1)
+        g1.addLayout(r2)
 
-        g1.addWidget(QLabel("Alasan:"), 2, 0)
+        r3 = QHBoxLayout()
+        r3.setSpacing(12)
+        r3.addWidget(QLabel("Alasan:"))
         self.reason_label = QLabel("-")
         self.reason_label.setWordWrap(True)
-        g1.addWidget(self.reason_label, 2, 1)
+        r3.addWidget(self.reason_label, 1)
+        g1.addLayout(r3)
 
-        g1.addWidget(QLabel("Skor Viral:"), 3, 0)
+        r4 = QHBoxLayout()
+        r4.setSpacing(12)
+        r4.addWidget(QLabel("Skor Viral:"))
         self.score_badge = Badge("C")
-        g1.addWidget(self.score_badge, 3, 1)
+        r4.addWidget(self.score_badge)
+        r4.addStretch()
+        g1.addLayout(r4)
 
         main.addWidget(grp1)
 
         grp2 = QGroupBox("Gaya Penulisan")
-        g2 = QHBoxLayout(grp2)
-        g2.setSpacing(6)
-        g2.setContentsMargins(6, 4, 6, 6)
-        g2.addWidget(QLabel("Gaya:"))
+        g2 = QVBoxLayout(grp2)
+        g2.setSpacing(10)
+        g2.setContentsMargins(10, 8, 10, 10)
+
+        r5 = QHBoxLayout()
+        r5.setSpacing(12)
+        r5.addWidget(QLabel("Gaya:"))
         self.style_combo = QComboBox()
         self.style_combo.addItems(["Misteri", "Bersahabat", "Dramatis", "Edukatif", "Custom"])
-        g2.addWidget(self.style_combo, 1)
-        self._spinner_btn_row = QHBoxLayout()
-        self._spinner_btn_row.setSpacing(6)
+        self.style_combo.setMinimumWidth(120)
+        r5.addWidget(self.style_combo)
+        r5.addStretch()
+        self._spinner = Spinner(14, "#E8A33D")
+        self._spinner.hide()
+        r5.addWidget(self._spinner)
         self.generate_btn = QPushButton("  Generate Script")
         self.generate_btn.setProperty("class", "primary")
         self.generate_btn.setFixedWidth(180)
         self.generate_btn.clicked.connect(self._on_generate)
-        self._spinner = Spinner(14, "#E8A33D")
-        self._spinner.hide()
-        self._spinner_btn_row.addWidget(self._spinner)
-        self._spinner_btn_row.addWidget(self.generate_btn)
-        g2.addLayout(self._spinner_btn_row)
+        r5.addWidget(self.generate_btn)
+        g2.addLayout(r5)
         main.addWidget(grp2)
 
         self.progress_bar = QProgressBar()
@@ -104,6 +142,7 @@ class TabScript(QWidget):
         grp3 = QGroupBox("Naskah")
         g3 = QVBoxLayout(grp3)
         g3.setSpacing(6)
+        g3.setContentsMargins(8, 4, 8, 8)
 
         self.script_edit = QTextEdit()
         self.script_edit.setPlaceholderText("Naskah akan muncul di sini...")
@@ -114,6 +153,14 @@ class TabScript(QWidget):
         self.char_label = QLabel("0 karakter")
         self.char_label.setStyleSheet(style_mono(12, 500) + "color: #8B95A1;")
         info.addWidget(self.char_label)
+        info.addSpacing(16)
+        self.duration_label = QLabel("0:00")
+        self.duration_label.setStyleSheet(style_mono(12, 500) + "color: #E8A33D;")
+        info.addWidget(self.duration_label)
+        info.addSpacing(16)
+        self.target_label = QLabel("Target: 60s")
+        self.target_label.setStyleSheet("color: #5A6370; font-size: 11px;")
+        info.addWidget(self.target_label)
         info.addStretch()
         self.result_label = QLabel("")
         info.addWidget(self.result_label)
@@ -128,11 +175,48 @@ class TabScript(QWidget):
             b.setProperty("class", "secondary")
             b.clicked.connect(cb)
             btns.addWidget(b)
+        save_btn = QPushButton("Save Session")
+        save_btn.setProperty("class", "secondary")
+        save_btn.clicked.connect(self._save_session)
+        btns.addWidget(save_btn)
         nxt = QPushButton("Lanjut Tahap 3  →")
         nxt.setProperty("class", "secondary")
         nxt.clicked.connect(self._next)
         btns.addWidget(nxt)
         main.addLayout(btns)
+
+        grp_translate = QGroupBox("Translate / Multi-Bahasa")
+        gt = QVBoxLayout(grp_translate)
+        gt.setSpacing(6)
+        gt.setContentsMargins(8, 4, 8, 8)
+
+        tr_row = QHBoxLayout()
+        tr_row.setSpacing(8)
+        self.lang_combo = QComboBox()
+        for code, name in TARGET_LANGS:
+            self.lang_combo.addItem(name, code)
+        self.lang_combo.setMinimumWidth(160)
+        tr_row.addWidget(self.lang_combo)
+        self.detect_btn = QPushButton("Auto Detect")
+        self.detect_btn.setProperty("class", "secondary")
+        self.detect_btn.setFixedWidth(100)
+        self.detect_btn.clicked.connect(self._detect_lang)
+        tr_row.addWidget(self.detect_btn)
+        self.translate_btn = QPushButton("Translate")
+        self.translate_btn.setProperty("class", "primary")
+        self.translate_btn.setFixedWidth(100)
+        self.translate_btn.clicked.connect(self._translate)
+        tr_row.addWidget(self.translate_btn)
+        self._tr_spinner = Spinner(12, "#E8A33D")
+        self._tr_spinner.hide()
+        tr_row.addWidget(self._tr_spinner)
+        self.lang_label = QLabel("")
+        self.lang_label.setStyleSheet("color: #8B95A1; font-size: 11px;")
+        tr_row.addWidget(self.lang_label)
+        tr_row.addStretch()
+        gt.addLayout(tr_row)
+
+        main.addWidget(grp_translate)
 
     def set_topic(self, topic):
         self._topic_data = topic
@@ -191,8 +275,16 @@ class TabScript(QWidget):
         QMessageBox.critical(self, "Error", msg)
 
     def _update_count(self):
-        n = len(self.script_edit.toPlainText())
+        text = self.script_edit.toPlainText()
+        n = len(text)
         self.char_label.setText(f"{n:,} karakter")
+
+        words = len(text.split())
+        total_sec = int(words * 60 / 150)
+        minutes = total_sec // 60
+        seconds = total_sec % 60
+        self.duration_label.setText(f"{minutes}:{seconds:02d}")
+
         if n > 3000:
             self.char_label.setStyleSheet(style_mono(12, 700) + "color: #E8A33D;")
         elif n > 2000:
@@ -216,6 +308,73 @@ class TabScript(QWidget):
             with open(path, "w", encoding="utf-8") as f:
                 f.write(t)
             self.result_label.setText("✓ Tersimpan")
+
+    def _save_session(self):
+        w = self.parent()
+        while w:
+            if hasattr(w, "save_current_session"):
+                w.save_current_session()
+                self.result_label.setText("✓ Session saved")
+                return
+            w = w.parent()
+
+    def _detect_lang(self):
+        text = self.script_edit.toPlainText()
+        if not text.strip():
+            return
+        self.detect_btn.setEnabled(False)
+        self._tr_spinner.show()
+        self.lang_label.setText("Detecting...")
+
+        self._detect_worker = QThread()
+        def do_detect():
+            lang, prov, err = detect_language(text)
+            self._detect_worker.finished.emit()
+        self._detect_worker.finished.connect(lambda: self._on_detect_done(text))
+        self._detect_worker.start()
+
+    def _on_detect_done(self, text):
+        lang, prov, err = detect_language(text)
+        self.detect_btn.setEnabled(True)
+        self._tr_spinner.hide()
+        if err:
+            self.lang_label.setText(f"Error: {err}")
+            return
+        lang_name = dict(TARGET_LANGS).get(lang, lang)
+        self.lang_label.setText(f"Detected: {lang_name}")
+
+        for i in range(self.lang_combo.count()):
+            if self.lang_combo.itemData(i) == lang:
+                self.lang_combo.setCurrentIndex(i)
+                break
+
+    def _translate(self):
+        text = self.script_edit.toPlainText()
+        if not text.strip():
+            return
+        target = self.lang_combo.currentData()
+        self.translate_btn.setEnabled(False)
+        self.translate_btn.setText("Translating...")
+        self._tr_spinner.show()
+
+        self._tr_worker = TranslateWorker(text, target)
+        self._tr_worker.finished.connect(self._on_translate_done)
+        self._tr_worker.error.connect(self._on_translate_err)
+        self._tr_worker.start()
+
+    def _on_translate_done(self, result, provider):
+        self.translate_btn.setEnabled(True)
+        self.translate_btn.setText("Translate")
+        self._tr_spinner.hide()
+        self.script_edit.setPlainText(result)
+        self.result_label.setText(f"✓ Translated ({provider})")
+        self._update_count()
+
+    def _on_translate_err(self, msg):
+        self.translate_btn.setEnabled(True)
+        self.translate_btn.setText("Translate")
+        self._tr_spinner.hide()
+        QMessageBox.critical(self, "Translation Error", msg)
 
     def _next(self):
         w = self.parent()

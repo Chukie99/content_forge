@@ -2,25 +2,29 @@ import requests
 from PyQt6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QLineEdit,
     QPushButton, QCheckBox, QGroupBox, QGridLayout, QScrollArea,
-    QFrame, QProgressBar, QMessageBox,
+    QFrame, QProgressBar, QMessageBox, QSplitter,
 )
 from PyQt6.QtCore import Qt, QThread, pyqtSignal, QSize, QUrl
 from PyQt6.QtGui import QPixmap, QDesktopServices, QImage
 
 from core.video_scraper import generate_keywords, search_videos
+from core.timeline_engine import generate_timeline
 from ui.components.spinner import Spinner
 
 
 class KWWorker(QThread):
-    done = pyqtSignal(list, str)
+    done = pyqtSignal(list, str, dict)
     err = pyqtSignal(str)
     def __init__(self, text):
         super().__init__()
         self.text = text
     def run(self):
         try:
-            k, p = generate_keywords(self.text)
-            self.done.emit(k, p or "N/A")
+            k, categorized, p, error = generate_keywords(self.text)
+            if error and not k:
+                self.err.emit(error)
+                return
+            self.done.emit(k, p or "N/A", categorized)
         except Exception as e:
             self.err.emit(str(e))
 
@@ -39,6 +43,23 @@ class SearchWorker(QThread):
             for p, v in r.items():
                 self.platform_done.emit(p, v)
             self.done.emit(r)
+        except Exception as e:
+            self.err.emit(str(e))
+
+
+class TimelineWorker(QThread):
+    done = pyqtSignal(list, str)
+    err = pyqtSignal(str)
+    def __init__(self, script):
+        super().__init__()
+        self.script = script
+    def run(self):
+        try:
+            timeline, provider, error = generate_timeline(self.script)
+            if error and not timeline:
+                self.err.emit(error)
+                return
+            self.done.emit(timeline, provider or "N/A")
         except Exception as e:
             self.err.emit(str(e))
 
@@ -126,35 +147,38 @@ class TabVideo(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
         self._kw_worker = None
+        self._tl_worker = None
         self._search_worker = None
         self._script_text = ""
+        self._all_kws = []
+        self._timeline_data = []
         self._init_ui()
 
     def _init_ui(self):
         main = QVBoxLayout(self)
         main.setContentsMargins(8, 8, 8, 8)
-        main.setSpacing(6)
+        main.setSpacing(8)
 
-        grp1 = QGroupBox("Pencarian Video")
-        g1 = QVBoxLayout(grp1)
-        g1.setSpacing(4)
-        g1.setContentsMargins(6, 4, 6, 6)
+        grp_search = QGroupBox("Pencarian Video")
+        g_search = QVBoxLayout(grp_search)
+        g_search.setSpacing(10)
+        g_search.setContentsMargins(10, 8, 10, 10)
 
         kw = QHBoxLayout()
         kw.setSpacing(6)
         kw.addWidget(QLabel("Keyword:"))
         self.keyword_input = QLineEdit()
-        self.keyword_input.setPlaceholderText("Masukkan keyword...")
+        self.keyword_input.setPlaceholderText("Masukkan keyword untuk cari footage...")
         kw.addWidget(self.keyword_input, 1)
         self.auto_btn = QPushButton("Auto dari Naskah")
         self.auto_btn.setProperty("class", "secondary")
         self.auto_btn.setFixedWidth(130)
         self.auto_btn.clicked.connect(self._auto_kw)
         kw.addWidget(self.auto_btn)
-        g1.addLayout(kw)
+        g_search.addLayout(kw)
 
         plat = QHBoxLayout()
-        plat.setSpacing(8)
+        plat.setSpacing(10)
         plat.addWidget(QLabel("Platform:"))
         self.cb_yt = QCheckBox("YouTube")
         self.cb_yt.setChecked(True)
@@ -163,6 +187,12 @@ class TabVideo(QWidget):
         plat.addWidget(self.cb_tt)
         self.cb_ig = QCheckBox("Instagram")
         plat.addWidget(self.cb_ig)
+        self.cb_pexels = QCheckBox("Pexels")
+        plat.addWidget(self.cb_pexels)
+        self.cb_pixabay = QCheckBox("Pixabay")
+        plat.addWidget(self.cb_pixabay)
+        self.cb_x = QCheckBox("X")
+        plat.addWidget(self.cb_x)
         plat.addStretch()
         self._s_spinner = Spinner(14, "#E8A33D")
         self._s_spinner.hide()
@@ -172,8 +202,41 @@ class TabVideo(QWidget):
         self.search_btn.setFixedWidth(150)
         self.search_btn.clicked.connect(self._search)
         plat.addWidget(self.search_btn)
-        g1.addLayout(plat)
-        main.addWidget(grp1)
+        g_search.addLayout(plat)
+        main.addWidget(grp_search)
+
+        grp_kw = QGroupBox("Keyword dari Naskah")
+        g_kw = QVBoxLayout(grp_kw)
+        g_kw.setSpacing(6)
+        g_kw.setContentsMargins(10, 8, 10, 10)
+
+        self.kw_labels = {}
+        for cat, label_text in [("visual", "Visual Objects"), ("action", "Actions"), ("setting", "Settings"), ("mood", "Mood")]:
+            row = QHBoxLayout()
+            row.setSpacing(6)
+            lbl = QLabel(f"{label_text}:")
+            lbl.setFixedWidth(100)
+            lbl.setStyleSheet("font-weight: 600; color: #8B95A1; font-size: 11px;")
+            row.addWidget(lbl)
+            chips = QLabel("")
+            chips.setWordWrap(True)
+            chips.setStyleSheet("color: #E8EAED; font-size: 11px;")
+            row.addWidget(chips, 1)
+            self.kw_labels[cat] = chips
+            g_kw.addLayout(row)
+
+        kw_btn_row = QHBoxLayout()
+        kw_btn_row.addStretch()
+        self.copy_kw_btn = QPushButton("Copy Semua Keyword")
+        self.copy_kw_btn.setProperty("class", "secondary")
+        self.copy_kw_btn.setFixedWidth(150)
+        self.copy_kw_btn.clicked.connect(self._copy_keywords)
+        kw_btn_row.addWidget(self.copy_kw_btn)
+        g_kw.addLayout(kw_btn_row)
+
+        self.kw_group = grp_kw
+        self.kw_group.setVisible(False)
+        main.addWidget(self.kw_group)
 
         self.progress = QProgressBar()
         self.progress.setRange(0, 0)
@@ -184,9 +247,50 @@ class TabVideo(QWidget):
         self.status = QLabel("")
         main.addWidget(self.status)
 
+        self.splitter = QSplitter()
+        self.splitter.setOrientation(Qt.Orientation.Vertical)
+        self.splitter.setChildrenCollapsible(False)
+
+        grp_tl = QGroupBox("Timeline Footage per Detik")
+        tl_lay = QVBoxLayout(grp_tl)
+        tl_lay.setSpacing(6)
+        tl_lay.setContentsMargins(10, 8, 10, 10)
+
+        tl_scroll = QScrollArea()
+        tl_scroll.setWidgetResizable(True)
+        tl_scroll.setFrameShape(QFrame.Shape.NoFrame)
+        self.tl_container = QWidget()
+        self.tl_layout = QVBoxLayout(self.tl_container)
+        self.tl_layout.setSpacing(4)
+        self.tl_layout.setContentsMargins(0, 0, 0, 0)
+        self.tl_layout.addStretch()
+        tl_scroll.setWidget(self.tl_container)
+        tl_lay.addWidget(tl_scroll)
+
+        tl_btn_row = QHBoxLayout()
+        tl_btn_row.addStretch()
+        self._tl_spinner = Spinner(14, "#4FBF8B")
+        self._tl_spinner.hide()
+        tl_btn_row.addWidget(self._tl_spinner)
+        self.timeline_btn = QPushButton("  Generate Timeline")
+        self.timeline_btn.setProperty("class", "secondary")
+        self.timeline_btn.setFixedWidth(170)
+        self.timeline_btn.clicked.connect(self._gen_timeline)
+        tl_btn_row.addWidget(self.timeline_btn)
+        self.copy_tl_btn = QPushButton("Copy Timeline")
+        self.copy_tl_btn.setProperty("class", "secondary")
+        self.copy_tl_btn.setFixedWidth(120)
+        self.copy_tl_btn.setVisible(False)
+        self.copy_tl_btn.clicked.connect(self._copy_timeline)
+        tl_btn_row.addWidget(self.copy_tl_btn)
+        tl_lay.addLayout(tl_btn_row)
+
+        self.grp_tl = grp_tl
+        self.splitter.addWidget(self.grp_tl)
+
         grp2 = QGroupBox("Hasil Pencarian")
         g2 = QVBoxLayout(grp2)
-        g2.setContentsMargins(6, 4, 6, 6)
+        g2.setContentsMargins(10, 8, 10, 10)
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(QFrame.Shape.NoFrame)
@@ -196,7 +300,10 @@ class TabVideo(QWidget):
         self.grid.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft)
         scroll.setWidget(self.grid_w)
         g2.addWidget(scroll)
-        main.addWidget(grp2, 1)
+
+        self.splitter.addWidget(grp2)
+        self.splitter.setSizes([250, 350])
+        main.addWidget(self.splitter, 1)
 
     def set_script_text(self, t):
         self._script_text = t
@@ -218,12 +325,19 @@ class TabVideo(QWidget):
         self._kw_worker.err.connect(self._kw_err)
         self._kw_worker.start()
 
-    def _kw_done(self, kws, prov):
+    def _kw_done(self, kws, prov, categorized):
         self.auto_btn.setEnabled(True)
         self.auto_btn.setText("Auto dari Naskah")
+        self._all_kws = kws
         if kws:
-            self.keyword_input.setText(", ".join(kws))
-            self.status.setText(f"Keyword dari {prov}: {', '.join(kws)}")
+            self.keyword_input.setText(", ".join(kws[:5]))
+            self.status.setText(f"Keyword dari {prov}: {len(kws)} keyword generated")
+            if categorized:
+                for cat in ("visual", "action", "setting", "mood"):
+                    items = categorized.get(cat, [])
+                    self.kw_labels[cat].setText(", ".join(items) if items else "-")
+                self.kw_group.setVisible(True)
+            self.copy_kw_btn.setVisible(True)
         else:
             self.status.setText("Gagal generate keyword.")
 
@@ -231,6 +345,131 @@ class TabVideo(QWidget):
         self.auto_btn.setEnabled(True)
         self.auto_btn.setText("Auto dari Naskah")
         self.status.setText(f"Error: {msg}")
+
+    def _copy_keywords(self):
+        if self._all_kws:
+            from PyQt6.QtWidgets import QApplication
+            QApplication.clipboard().setText("\n".join(self._all_kws))
+            self.status.setText(f"✓ {len(self._all_kws)} keyword tersalin")
+
+    def _gen_timeline(self):
+        if not self._script_text:
+            QMessageBox.warning(self, "Peringatan", "Tidak ada naskah dari Tab 2.")
+            return
+        if self._tl_worker and self._tl_worker.isRunning():
+            return
+        self.timeline_btn.setEnabled(False)
+        self.timeline_btn.setText("  Generating...")
+        self._tl_spinner.start()
+        self.status.setText("Membuat timeline footage...")
+        self._tl_worker = TimelineWorker(self._script_text)
+        self._tl_worker.done.connect(self._tl_done)
+        self._tl_worker.err.connect(self._tl_err)
+        self._tl_worker.start()
+
+    def _tl_done(self, timeline, prov):
+        self.timeline_btn.setEnabled(True)
+        self.timeline_btn.setText("  Generate Timeline")
+        self._tl_spinner.stop()
+        self._timeline_data = timeline
+        self._fill_timeline(timeline)
+        self.status.setText(f"Timeline: {len(timeline)} segmen dari {prov}")
+
+    def _tl_err(self, msg):
+        self.timeline_btn.setEnabled(True)
+        self.timeline_btn.setText("  Generate Timeline")
+        self._tl_spinner.stop()
+        self.status.setText(f"Error: {msg}")
+
+    def _fill_timeline(self, timeline):
+        while self.tl_layout.count():
+            w = self.tl_layout.takeAt(0).widget()
+            if w:
+                w.deleteLater()
+
+        for i, seg in enumerate(timeline):
+            row = QFrame()
+            row.setFrameShape(QFrame.Shape.NoFrame)
+            row.setStyleSheet("""
+                QFrame { background: #1C2128; border: 1px solid #2A3138; border-radius: 6px; padding: 6px; }
+                QFrame:hover { border-color: #3D4650; }
+            """)
+            rl = QVBoxLayout(row)
+            rl.setContentsMargins(8, 6, 8, 6)
+            rl.setSpacing(4)
+
+            top = QHBoxLayout()
+            top.setSpacing(8)
+
+            time_lbl = QLabel(f"{seg['start_sec']}s - {seg['end_sec']}s")
+            time_lbl.setStyleSheet("background: #E8A33D22; color: #E8A33D; border: 1px solid #E8A33D44; border-radius: 4px; padding: 2px 8px; font-size: 11px; font-weight: 700; font-family: 'JetBrains Mono', monospace;")
+            time_lbl.setFixedWidth(70)
+            time_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            top.addWidget(time_lbl)
+
+            type_lbl = QLabel(seg.get("footage_type_label", "🎬 Stock"))
+            type_lbl.setStyleSheet("background: #4FBF8B22; color: #4FBF8B; border: 1px solid #4FBF8B44; border-radius: 4px; padding: 2px 8px; font-size: 10px;")
+            top.addWidget(type_lbl)
+
+            top.addStretch()
+
+            seg_lbl = QLabel(f"Segmen {i+1}")
+            seg_lbl.setStyleSheet("color: #8B95A1; font-size: 10px;")
+            top.addWidget(seg_lbl)
+            rl.addLayout(top)
+
+            desc = QLabel(seg.get("footage_description", ""))
+            desc.setWordWrap(True)
+            desc.setStyleSheet("color: #E8EAED; font-size: 11px; font-weight: 500;")
+            rl.addWidget(desc)
+
+            script_seg = QLabel(f'"{seg.get("segment", "")[:80]}..."')
+            script_seg.setWordWrap(True)
+            script_seg.setStyleSheet("color: #5A6370; font-size: 10px; font-style: italic;")
+            rl.addWidget(script_seg)
+
+            kw_row = QHBoxLayout()
+            kw_row.setSpacing(4)
+            kw_lbl = QLabel("Keywords:")
+            kw_lbl.setStyleSheet("color: #8B95A1; font-size: 10px;")
+            kw_row.addWidget(kw_lbl)
+
+            kw_text = ", ".join(seg.get("keywords_en", []))
+            kw_val = QLabel(kw_text[:120])
+            kw_val.setWordWrap(True)
+            kw_val.setStyleSheet("color: #E8A33D; font-size: 10px;")
+            kw_row.addWidget(kw_val, 1)
+
+            copy_btn = QPushButton("📋")
+            copy_btn.setFixedSize(24, 24)
+            copy_btn.setStyleSheet("background: #2A3138; border: none; border-radius: 3px; font-size: 12px;")
+            all_kw = ", ".join(seg.get("keywords_en", []))
+            copy_btn.clicked.connect(lambda _, k=all_kw: self._copy_text(k))
+            kw_row.addWidget(copy_btn)
+
+            rl.addLayout(kw_row)
+
+            self.tl_layout.insertWidget(self.tl_layout.count() - 1, row)
+
+        self.grp_tl.setVisible(True)
+        self.copy_tl_btn.setVisible(True)
+
+    def _copy_text(self, text):
+        from PyQt6.QtWidgets import QApplication
+        QApplication.clipboard().setText(text)
+        self.status.setText("✓ Tersalin")
+
+    def _copy_timeline(self):
+        if not hasattr(self, "_timeline_data") or not self._timeline_data:
+            return
+        lines = []
+        for seg in self._timeline_data:
+            lines.append(f"[{seg['start_sec']}s - {seg['end_sec']}s] {seg.get('footage_description', '')}")
+            lines.append(f"  Keywords: {', '.join(seg.get('keywords_en', []))}")
+            lines.append("")
+        from PyQt6.QtWidgets import QApplication
+        QApplication.clipboard().setText("\n".join(lines))
+        self.status.setText(f"✓ Timeline ({len(self._timeline_data)} segmen) tersalin")
 
     def _search(self):
         q = self.keyword_input.text().strip()
@@ -241,6 +480,9 @@ class TabVideo(QWidget):
         if self.cb_yt.isChecked(): plats.append("YouTube")
         if self.cb_tt.isChecked(): plats.append("TikTok")
         if self.cb_ig.isChecked(): plats.append("Instagram")
+        if self.cb_pexels.isChecked(): plats.append("Pexels")
+        if self.cb_pixabay.isChecked(): plats.append("Pixabay")
+        if self.cb_x.isChecked(): plats.append("X")
         if not plats:
             QMessageBox.warning(self, "Peringatan", "Pilih platform.")
             return
@@ -281,7 +523,10 @@ class TabVideo(QWidget):
         self._s_spinner.stop()
         self.progress.setVisible(False)
         total = sum(len(v) for v in all_r.values())
-        errs = [f"[{p}] {r[0]['error']}" for p, r in all_r.items() if r and "error" in r[0]]
+        errs = []
+        for p, r in all_r.items():
+            if r and isinstance(r[0], dict) and "error" in r[0]:
+                errs.append(f"[{p}] {r[0]['error']}")
         if errs:
             self.status.setText(f"{total} video. ⚠ {' | '.join(errs)}")
         else:

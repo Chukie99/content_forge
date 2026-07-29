@@ -1,7 +1,10 @@
 import json
 import re
+from pathlib import Path
 from core.ai_client import chat_completion
 from core.db import get_recent_topics, save_topic
+
+DEBUG_LOG = Path(__file__).parent.parent / "debug_ai_response.txt"
 
 CLUSTERS = [
     "Anomali Manusia",
@@ -39,13 +42,18 @@ Setiap topik yang dihasilkan HARUS memicu salah satu atau kombinasi emosi beriku
 5. Pekerjaan Terekstrem / Teraneh — Profesi tak biasa dengan gaji fantastis atau risiko absurd
 6. Eksperimen / Aksi Nekat — Orang yang melakukan hal konyol demi membuktikan sesuatu/konten, lalu dapat konsekuensi
 
-=== FORMAT OUTPUT ===
-Untuk setiap topik, BUAT DENGAN STRUKTUR INI:
-- Judul Hook (Max 5-7 kata): Kontras, provokatif, atau memuat angka/kondisi ekstrem. BAHASA INDONESIA.
-- Ringkasan Konsep (2-3 kalimat): Penjelasan detail inti cerita tanpa bertele-tele.
-- Trigger Emosi: Pilih satu dari: Kuriositas Ekstrem / Gemes / Mind-Blowing / Momen Lucu / Empathy
-- Angle Pembahasan: Cara membawakan (Sarcastic/Lucu, Ilmiah/Fakta, Mengkritik, Storytelling)
-- Alasan Viral: Kenapa audiens bakal nonton sampai habis dan meramaikan kolom komentar.
+=== FORMAT OUTPUT (WAJIB) ===
+Reply with ONLY a valid JSON array. Each element MUST have these exact fields:
+[
+  {
+    "title": "Judul Hook max 5-7 kata, kontras/provokatif/angka ekstrem, BAHASA INDONESIA",
+    "summary": "Ringkasan konsep 2-3 kalimat, penjelasan detail inti cerita",
+    "viral_score": "S+ atau S atau A atau B atau C (S+=paling viral, C=paling rendah)",
+    "emotion_trigger": "salah satu: Kuriositas Ekstrem / Gemes / Mind-Blowing / Momen Lucu / Empathy",
+    "angle": "salah satu: Sarcastic/Lucu / Ilmiah/Fakta / Mengkritik / Storytelling",
+    "reason": "Alasan viral: kenapa audiens bakal nonton sampai habis dan komen"
+  }
+]
 
 === ATURAN PENTING ===
 - Topik harus dalam BAHASA INDONESIA.
@@ -53,7 +61,7 @@ Untuk setiap topik, BUAT DENGAN STRUKTUR INI:
 - JANGAN generik — harus spesifik, ada nama tempat/orang/angka konkret.
 - Hook harus bikin orang GAK BISA skip kalau lihat di FYP.
 - Setiap topik harus unik, jangan ada yang mirip satu sama lain.
-- HANYA balas JSON array. Tanpa teks lain, tanpa markdown."""
+- HANYA balas JSON array. Tanpa teks lain, tanpa markdown, tanpa penjelasan."""
 
 VALID_SCORES = {"S+", "S", "A", "B", "C"}
 
@@ -88,9 +96,13 @@ def _build_user_prompt(
 def _parse_topics(raw: str) -> list[dict]:
     cleaned = raw.strip()
 
-    match = re.search(r"\[.*\]", cleaned, re.DOTALL)
-    if match:
-        cleaned = match.group(0)
+    code_block = re.search(r"```(?:json)?\s*(\[.*?\])\s*```", cleaned, re.DOTALL)
+    if code_block:
+        cleaned = code_block.group(1)
+    else:
+        match = re.search(r"\[.*\]", cleaned, re.DOTALL)
+        if match:
+            cleaned = match.group(0)
 
     try:
         data = json.loads(cleaned)
@@ -104,7 +116,7 @@ def _parse_topics(raw: str) -> list[dict]:
     for item in data:
         if not isinstance(item, dict):
             continue
-        if not all(k in item for k in ("title", "summary", "viral_score")):
+        if "title" not in item:
             continue
 
         score = str(item.get("viral_score", "C")).upper()
@@ -112,10 +124,13 @@ def _parse_topics(raw: str) -> list[dict]:
             score = "C"
         item["viral_score"] = score
 
+        item.setdefault("summary", "")
+        item.setdefault("reason", "")
+        item.setdefault("emotion_trigger", "")
+        item.setdefault("angle", "")
+
         if "viral_reason" in item and "reason" not in item:
             item["reason"] = item.pop("viral_reason")
-        elif "reason" not in item:
-            item["reason"] = ""
 
         valid.append(item)
 
@@ -128,7 +143,7 @@ def generate_topics(
     categories: list[str],
     target_audience: str,
     count: int,
-) -> tuple[list[dict], str | None]:
+) -> tuple[list[dict], str | None, str | None]:
     existing = get_recent_topics(30)
     existing_titles = [t["title"] for t in existing]
 
@@ -136,18 +151,28 @@ def generate_topics(
         mode, language, categories, target_audience, count, existing_titles,
     )
 
-    raw, provider = chat_completion(SYSTEM_PROMPT, user_prompt)
+    raw, provider, error = chat_completion(SYSTEM_PROMPT, user_prompt)
 
     if raw is None:
-        return [], None
+        return [], None, error
 
     topics = _parse_topics(raw)
 
     if not topics:
         retry_prompt = user_prompt + "\n\nPENTING: HANYA balas JSON array murni [{...}]. Tanpa penjelasan apapun."
-        raw, provider = chat_completion(SYSTEM_PROMPT, retry_prompt)
+        raw, provider, error = chat_completion(SYSTEM_PROMPT, retry_prompt)
         if raw:
             topics = _parse_topics(raw)
+
+    if not topics:
+        try:
+            DEBUG_LOG.write_text(
+                f"=== PROVIDER: {provider} ===\n\n=== RAW RESPONSE ===\n{raw or '(empty)'}\n\n=== ERROR: {error}\n",
+                encoding="utf-8",
+            )
+        except Exception:
+            pass
+        return [], provider, error or "Response AI tidak menghasilkan topik yang valid. Cek debug_ai_response.txt"
 
     saved = []
     for t in topics[:count]:
@@ -167,4 +192,4 @@ def generate_topics(
         record["id"] = topic_id
         saved.append(record)
 
-    return saved, provider
+    return saved, provider, None

@@ -36,8 +36,23 @@ def init_db() -> None:
             style TEXT DEFAULT '',
             content TEXT DEFAULT '',
             char_count INTEGER DEFAULT 0,
+            version INTEGER DEFAULT 1,
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
             FOREIGN KEY (topic_id) REFERENCES topics(id) ON DELETE CASCADE
+        );
+
+        CREATE TABLE IF NOT EXISTS sessions (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            name TEXT DEFAULT '',
+            topic_id INTEGER,
+            script_id INTEGER,
+            seo_json TEXT DEFAULT '{}',
+            timeline_json TEXT DEFAULT '[]',
+            keywords_json TEXT DEFAULT '{}',
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            FOREIGN KEY (topic_id) REFERENCES topics(id) ON DELETE SET NULL,
+            FOREIGN KEY (script_id) REFERENCES scripts(id) ON DELETE SET NULL
         );
 
         CREATE TABLE IF NOT EXISTS settings (
@@ -47,13 +62,18 @@ def init_db() -> None:
     """)
 
     cols = {row[1] for row in cursor.execute("PRAGMA table_info(topics)").fetchall()}
-    for col, default in [
-        ("emotion_trigger", ""),
-        ("angle", ""),
-        ("viral_reason", ""),
-    ]:
+    valid_columns = {
+        "emotion_trigger": "TEXT DEFAULT ''",
+        "angle": "TEXT DEFAULT ''",
+        "viral_reason": "TEXT DEFAULT ''",
+    }
+    for col, col_def in valid_columns.items():
         if col not in cols:
-            cursor.execute(f"ALTER TABLE topics ADD COLUMN {col} TEXT DEFAULT '{default}'")
+            cursor.execute(f"ALTER TABLE topics ADD COLUMN {col} {col_def}")
+
+    script_cols = {row[1] for row in cursor.execute("PRAGMA table_info(scripts)").fetchall()}
+    if "version" not in script_cols:
+        cursor.execute("ALTER TABLE scripts ADD COLUMN version INTEGER DEFAULT 1")
 
     conn.commit()
     conn.close()
@@ -85,7 +105,8 @@ def get_recent_topics(limit_days: int = 30) -> list[dict]:
     cursor = conn.cursor()
     cursor.execute(
         """
-        SELECT id, title, summary, reason, viral_score, category, language, created_at, is_used
+        SELECT id, title, summary, reason, viral_score, category, language, created_at, is_used,
+               emotion_trigger, angle, viral_reason
         FROM topics
         WHERE is_used = 1
            OR created_at >= datetime('now', ?)
@@ -127,8 +148,8 @@ def save_script(script: dict) -> int:
     cursor = conn.cursor()
     cursor.execute(
         """
-        INSERT INTO scripts (topic_id, style, content, char_count)
-        VALUES (:topic_id, :style, :content, :char_count)
+        INSERT INTO scripts (topic_id, style, content, char_count, version)
+        VALUES (:topic_id, :style, :content, :char_count, :version)
         """,
         script,
     )
@@ -136,3 +157,100 @@ def save_script(script: dict) -> int:
     script_id = cursor.lastrowid
     conn.close()
     return script_id
+
+
+def get_script_versions(topic_id: int) -> list[dict]:
+    conn = get_connection()
+    conn.row_factory = sqlite3.Row
+    cursor = conn.cursor()
+    cursor.execute(
+        "SELECT * FROM scripts WHERE topic_id = ? ORDER BY version DESC",
+        (topic_id,),
+    )
+    rows = [dict(r) for r in cursor.fetchall()]
+    conn.close()
+    return rows
+
+
+def save_session(session: dict) -> int:
+    conn = get_connection()
+    cursor = conn.cursor()
+    cursor.execute(
+        """
+        INSERT INTO sessions (name, topic_id, script_id, seo_json, timeline_json, keywords_json)
+        VALUES (:name, :topic_id, :script_id, :seo_json, :timeline_json, :keywords_json)
+        """,
+        session,
+    )
+    conn.commit()
+    sid = cursor.lastrowid
+    conn.close()
+    return sid
+
+
+def update_session(session_id: int, data: dict) -> None:
+    conn = get_connection()
+    cursor = conn.cursor()
+    sets = []
+    vals = []
+    for k, v in data.items():
+        sets.append(f"{k} = ?")
+        vals.append(v)
+    vals.append(session_id)
+    cursor.execute(f"UPDATE sessions SET {', '.join(sets)}, updated_at = CURRENT_TIMESTAMP WHERE id = ?", vals)
+    conn.commit()
+    conn.close()
+
+
+def get_sessions(limit: int = 50) -> list[dict]:
+    conn = get_connection()
+    conn.row_factory = sqlite3.Row
+    cursor = conn.cursor()
+    cursor.execute(
+        """
+        SELECT s.*, t.title as topic_title
+        FROM sessions s
+        LEFT JOIN topics t ON s.topic_id = t.id
+        ORDER BY s.updated_at DESC
+        LIMIT ?
+        """,
+        (limit,),
+    )
+    rows = [dict(r) for r in cursor.fetchall()]
+    conn.close()
+    return rows
+
+
+def get_session(session_id: int) -> dict | None:
+    conn = get_connection()
+    conn.row_factory = sqlite3.Row
+    cursor = conn.cursor()
+    cursor.execute("SELECT * FROM sessions WHERE id = ?", (session_id,))
+    row = cursor.fetchone()
+    conn.close()
+    return dict(row) if row else None
+
+
+def delete_session(session_id: int) -> None:
+    conn = get_connection()
+    cursor = conn.cursor()
+    cursor.execute("DELETE FROM sessions WHERE id = ?", (session_id,))
+    conn.commit()
+    conn.close()
+
+
+def get_all_topics_with_scripts() -> list[dict]:
+    conn = get_connection()
+    conn.row_factory = sqlite3.Row
+    cursor = conn.cursor()
+    cursor.execute(
+        """
+        SELECT t.*, s.content as script_content, s.style as script_style, s.id as script_id
+        FROM topics t
+        LEFT JOIN scripts s ON s.topic_id = t.id
+        ORDER BY t.created_at DESC
+        """
+    )
+    rows = [dict(r) for r in cursor.fetchall()]
+    conn.close()
+    return rows

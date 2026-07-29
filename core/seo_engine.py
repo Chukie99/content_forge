@@ -36,9 +36,13 @@ def _build_user_prompt(title: str, summary: str, script_text: str) -> str:
 def _parse_seo_response(raw: str) -> dict | None:
     cleaned = raw.strip()
 
-    match = re.search(r"\{.*\}", cleaned, re.DOTALL)
-    if match:
-        cleaned = match.group(0)
+    code_block = re.search(r"```(?:json)?\s*(\{.*?\})\s*```", cleaned, re.DOTALL)
+    if code_block:
+        cleaned = code_block.group(1)
+    else:
+        match = re.search(r"\{.*\}", cleaned, re.DOTALL)
+        if match:
+            cleaned = match.group(0)
 
     try:
         data = json.loads(cleaned)
@@ -72,23 +76,26 @@ def generate_seo(
     title: str,
     summary: str,
     script_text: str,
-) -> tuple[dict | None, str | None]:
+) -> tuple[dict | None, str | None, str | None]:
     if not has_api_key():
-        return None, None
+        return None, None, "API key belum diisi"
 
     user_prompt = _build_user_prompt(title, summary, script_text)
 
-    raw, provider = chat_completion(SYSTEM_PROMPT, user_prompt)
+    raw, provider, error = chat_completion(SYSTEM_PROMPT, user_prompt)
 
     if raw is None:
-        return None, None
+        return None, provider, error
 
     result = _parse_seo_response(raw)
 
     if result is None:
         retry_prompt = user_prompt + "\n\nHANYA balas JSON object murni. Tanpa penjelasan apapun."
-        raw, provider = chat_completion(SYSTEM_PROMPT, retry_prompt)
+        raw, provider, error = chat_completion(SYSTEM_PROMPT, retry_prompt)
         if raw:
             result = _parse_seo_response(raw)
 
-    return result, provider
+    if result is None:
+        return None, provider, error or "Response AI tidak menghasilkan SEO yang valid"
+
+    return result, provider, None

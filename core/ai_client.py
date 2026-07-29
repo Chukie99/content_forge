@@ -44,12 +44,12 @@ def _call_api(
     messages: list[dict],
     temperature: float = 0.7,
     max_tokens: int = 4096,
-) -> dict | None:
+) -> tuple[dict | None, str | None]:
     provider = PROVIDERS[provider_key]
     api_key = get_setting(provider["key_setting"])
 
     if not api_key:
-        return None
+        return None, f"API key {provider['name']} belum diisi"
 
     model = get_setting(provider["model_setting"]) or provider["default_model"]
 
@@ -77,18 +77,18 @@ def _call_api(
                 if attempt < MAX_RETRIES:
                     time.sleep(RETRY_DELAY * attempt)
                     continue
-                return None
+                return None, f"{provider['name']}: HTTP {resp.status_code}"
             resp.raise_for_status()
-            return resp.json()
+            return resp.json(), None
         except (requests.Timeout, requests.ConnectionError):
             if attempt < MAX_RETRIES:
                 time.sleep(RETRY_DELAY * attempt)
                 continue
-            return None
-        except requests.HTTPError:
-            return None
+            return None, f"{provider['name']}: Koneksi gagal/timeout"
+        except requests.HTTPError as e:
+            return None, f"{provider['name']}: {e}"
 
-    return None
+    return None, f"{provider['name']}: Semua retry gagal"
 
 
 def chat_completion(
@@ -96,29 +96,24 @@ def chat_completion(
     user_prompt: str,
     temperature: float = 0.7,
     max_tokens: int = 4096,
-) -> tuple[str | None, str | None]:
+) -> tuple[str | None, str | None, str | None]:
     messages = [
         {"role": "system", "content": system_prompt},
         {"role": "user", "content": user_prompt},
     ]
 
     order = _get_provider_order()
-    used_provider = None
+    errors = []
 
     for pk in order:
-        result = _call_api(pk, messages, temperature, max_tokens)
-        if result and "choices" in result and result["choices"]:
-            used_provider = PROVIDERS[pk]["name"]
-            content = result["choices"][0].get("message", {}).get("content", "")
-            return content, used_provider
-
-    for pk in order:
-        if pk in order[:1]:
+        result, err = _call_api(pk, messages, temperature, max_tokens)
+        if err:
+            errors.append(err)
             continue
-        result = _call_api(pk, messages, temperature, max_tokens)
         if result and "choices" in result and result["choices"]:
-            used_provider = f"{PROVIDERS[pk]['name']} (fallback)"
+            provider_name = PROVIDERS[pk]["name"]
             content = result["choices"][0].get("message", {}).get("content", "")
-            return content, used_provider
+            return content, provider_name, None
 
-    return None, None
+    error_msg = "; ".join(errors) if errors else "Tidak ada response dari AI"
+    return None, None, error_msg

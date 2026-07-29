@@ -26,10 +26,13 @@ class GenerateWorker(QThread):
 
     def run(self):
         try:
-            topics, provider = generate_topics(
+            topics, provider, error = generate_topics(
                 self.mode, self.language, self.categories,
                 self.target_audience, self.count,
             )
+            if error and not topics:
+                self.error.emit(error)
+                return
             self.finished.emit(topics, provider or "N/A")
         except Exception as e:
             self.error.emit(str(e))
@@ -58,48 +61,64 @@ class TabTopic(QWidget):
         main.setSpacing(6)
 
         grp1 = QGroupBox("Parameter Riset")
-        g1 = QGridLayout(grp1)
-        g1.setSpacing(4)
-        g1.setContentsMargins(6, 4, 6, 6)
+        g1 = QVBoxLayout(grp1)
+        g1.setSpacing(12)
+        g1.setContentsMargins(10, 8, 10, 10)
 
-        g1.addWidget(QLabel("Mode:"), 0, 0)
+        row1 = QHBoxLayout()
+        row1.setSpacing(12)
+        row1.addWidget(QLabel("Mode:"))
         self.mode_combo = QComboBox()
         self.mode_combo.addItems(["Trending", "Evergreen"])
-        g1.addWidget(self.mode_combo, 0, 1)
-
-        g1.addWidget(QLabel("Bahasa:"), 0, 2)
-        self.lang_combo = QComboBox()
-        self.lang_combo.addItems(["Indonesia", "English", "Custom"])
-        self.lang_combo.currentTextChanged.connect(
-            lambda t: self.custom_lang_input.setVisible(t == "Custom"))
-        g1.addWidget(self.lang_combo, 0, 3)
-
-        self.custom_lang_input = QLineEdit()
-        self.custom_lang_input.setPlaceholderText("Bahasa custom...")
-        self.custom_lang_input.setVisible(False)
-        g1.addWidget(self.custom_lang_input, 0, 4)
-
-        g1.addWidget(QLabel("Jumlah:"), 1, 0)
+        self.mode_combo.setMinimumWidth(120)
+        row1.addWidget(self.mode_combo)
+        row1.addSpacing(16)
+        row1.addWidget(QLabel("Jumlah:"))
         self.count_spin = QSpinBox()
         self.count_spin.setRange(1, 20)
         self.count_spin.setValue(5)
-        g1.addWidget(self.count_spin, 1, 1)
+        self.count_spin.setMinimumWidth(60)
+        row1.addWidget(self.count_spin)
+        row1.addStretch()
+        g1.addLayout(row1)
 
-        g1.addWidget(QLabel("Target Audiens:"), 1, 2)
+        row2 = QHBoxLayout()
+        row2.setSpacing(12)
+        row2.addWidget(QLabel("Bahasa:"))
+        self.lang_combo = QComboBox()
+        self.lang_combo.addItems(["Indonesia", "English", "Custom"])
+        self.lang_combo.setMinimumWidth(120)
+        self.lang_combo.currentTextChanged.connect(
+            lambda t: self.custom_lang_input.setVisible(t == "Custom"))
+        row2.addWidget(self.lang_combo)
+        self.custom_lang_input = QLineEdit()
+        self.custom_lang_input.setPlaceholderText("Bahasa custom...")
+        self.custom_lang_input.setVisible(False)
+        self.custom_lang_input.setMinimumWidth(120)
+        row2.addWidget(self.custom_lang_input)
+        row2.addStretch()
+        g1.addLayout(row2)
+
+        row3 = QHBoxLayout()
+        row3.setSpacing(12)
+        row3.addWidget(QLabel("Target Audiens:"))
         self.audience_combo = QComboBox()
         self.audience_combo.addItems([
             "Semua Umur", "Remaja (13-18)", "Dewasa Muda (19-30)",
             "Dewasa (31-45)", "Pria", "Wanita", "Pelajar",
             "Profesional", "Gamer", "Tech Enthusiast",
         ])
-        g1.addWidget(self.audience_combo, 1, 3, 1, 2)
+        self.audience_combo.setMinimumWidth(180)
+        row3.addWidget(self.audience_combo)
+        row3.addStretch()
+        g1.addLayout(row3)
 
         main.addWidget(grp1)
 
         grp_cat = QGroupBox("Kategori")
         cat_lay = QVBoxLayout(grp_cat)
         cat_lay.setSpacing(4)
-        cat_lay.setContentsMargins(6, 2, 6, 6)
+        cat_lay.setContentsMargins(8, 4, 8, 8)
 
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
@@ -107,8 +126,8 @@ class TabTopic(QWidget):
         scroll.setFrameShape(QFrame.Shape.NoFrame)
         cat_w = QWidget()
         self._cat_lay = QGridLayout(cat_w)
-        self._cat_lay.setSpacing(2)
-        self._cat_lay.setContentsMargins(2, 2, 2, 2)
+        self._cat_lay.setSpacing(4)
+        self._cat_lay.setContentsMargins(4, 4, 4, 4)
 
         cols = 3
         for i, name in enumerate(self.DEFAULT_CATEGORIES):
@@ -118,7 +137,6 @@ class TabTopic(QWidget):
 
         scroll.setWidget(cat_w)
         cat_lay.addWidget(scroll)
-        main.addWidget(grp_cat)
 
         add_row = QHBoxLayout()
         add_row.setSpacing(4)
@@ -129,7 +147,9 @@ class TabTopic(QWidget):
         add_btn.setFixedWidth(90)
         add_btn.clicked.connect(self._add_category)
         add_row.addWidget(add_btn)
-        main.addLayout(add_row)
+        cat_lay.addLayout(add_row)
+
+        main.addWidget(grp_cat)
 
         btn_row = QHBoxLayout()
         btn_row.addStretch()

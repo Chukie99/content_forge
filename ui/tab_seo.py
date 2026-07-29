@@ -1,7 +1,7 @@
 from PyQt6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
     QTextEdit, QGroupBox, QMessageBox, QProgressBar, QFrame,
-    QScrollArea,
+    QScrollArea, QApplication,
 )
 from PyQt6.QtCore import Qt, QThread, pyqtSignal
 
@@ -19,9 +19,9 @@ class Worker(QThread):
         self.script = script
     def run(self):
         try:
-            r, p = generate_seo(self.title, self.summary, self.script)
+            r, p, err = generate_seo(self.title, self.summary, self.script)
             if r is None:
-                self.err.emit("Tidak ada respons dari AI.")
+                self.err.emit(err or "Tidak ada respons dari AI.")
                 return
             self.done.emit(r, p or "N/A")
         except Exception as e:
@@ -44,7 +44,7 @@ class CopyRow(QFrame):
         b.setProperty("class", "secondary")
         b.setFixedWidth(50)
         b.setFixedHeight(24)
-        b.clicked.connect(lambda: __import__("PyQt6.QtWidgets", fromlist=["QApplication"]).QApplication.clipboard().setText(text))
+        b.clicked.connect(lambda: QApplication.clipboard().setText(text))
         lay.addWidget(b)
 
 
@@ -74,6 +74,8 @@ class TabSeo(QWidget):
         self._worker = None
         self._topic = {}
         self._script = ""
+        self._keywords = []
+        self._hashtags = []
         self._init_ui()
 
     def _init_ui(self):
@@ -83,23 +85,24 @@ class TabSeo(QWidget):
 
         grp1 = QGroupBox("Informasi Video")
         g1 = QVBoxLayout(grp1)
-        g1.setSpacing(3)
-        g1.setContentsMargins(6, 4, 6, 6)
+        g1.setSpacing(10)
+        g1.setContentsMargins(10, 8, 10, 10)
 
-        row_title = QHBoxLayout()
-        row_title.setSpacing(6)
-        row_title.addWidget(QLabel("Judul:"))
+        r1 = QHBoxLayout()
+        r1.setSpacing(12)
+        r1.addWidget(QLabel("Judul:"))
         self.title_lbl = QLabel("-")
-        row_title.addWidget(self.title_lbl, 1)
-        g1.addLayout(row_title)
+        self.title_lbl.setStyleSheet("font-weight: 600;")
+        r1.addWidget(self.title_lbl, 1)
+        g1.addLayout(r1)
 
-        row_sum = QHBoxLayout()
-        row_sum.setSpacing(8)
-        row_sum.addWidget(QLabel("Ringkasan:"))
+        r2 = QHBoxLayout()
+        r2.setSpacing(12)
+        r2.addWidget(QLabel("Ringkasan:"))
         self.sum_lbl = QLabel("-")
         self.sum_lbl.setWordWrap(True)
-        row_sum.addWidget(self.sum_lbl, 1)
-        g1.addLayout(row_sum)
+        r2.addWidget(self.sum_lbl, 1)
+        g1.addLayout(r2)
 
         main.addWidget(grp1)
 
@@ -135,11 +138,13 @@ class TabSeo(QWidget):
         grp2 = QGroupBox("Alternatif Judul")
         self.titles_lay = QVBoxLayout(grp2)
         self.titles_lay.setSpacing(6)
+        self.titles_lay.setContentsMargins(8, 4, 8, 8)
         rl.addWidget(grp2)
 
         grp3 = QGroupBox("Deskripsi")
         g3 = QVBoxLayout(grp3)
         g3.setSpacing(6)
+        g3.setContentsMargins(8, 4, 8, 8)
         self.desc = QTextEdit()
         self.desc.setReadOnly(True)
         self.desc.setMaximumHeight(80)
@@ -153,15 +158,54 @@ class TabSeo(QWidget):
 
         grp4 = QGroupBox("Keywords")
         grp4_lay = QVBoxLayout(grp4)
+        grp4_lay.setSpacing(4)
+        grp4_lay.setContentsMargins(8, 4, 8, 8)
         self.kw_chips = Chips()
         grp4_lay.addWidget(self.kw_chips)
+        kw_btn_row = QHBoxLayout()
+        kw_btn_row.addStretch()
+        self.copy_kw_btn = QPushButton("Copy Keywords")
+        self.copy_kw_btn.setProperty("class", "secondary")
+        self.copy_kw_btn.setFixedWidth(120)
+        self.copy_kw_btn.clicked.connect(self._copy_keywords)
+        kw_btn_row.addWidget(self.copy_kw_btn)
+        grp4_lay.addLayout(kw_btn_row)
         rl.addWidget(grp4)
 
         grp5 = QGroupBox("Hashtag")
         grp5_lay = QVBoxLayout(grp5)
+        grp5_lay.setSpacing(4)
+        grp5_lay.setContentsMargins(8, 4, 8, 8)
         self.ht_chips = Chips()
         grp5_lay.addWidget(self.ht_chips)
+        ht_btn_row = QHBoxLayout()
+        ht_btn_row.addStretch()
+        self.copy_ht_btn = QPushButton("Copy Hashtags")
+        self.copy_ht_btn.setProperty("class", "secondary")
+        self.copy_ht_btn.setFixedWidth(120)
+        self.copy_ht_btn.clicked.connect(self._copy_hashtags)
+        ht_btn_row.addWidget(self.copy_ht_btn)
+        grp5_lay.addLayout(ht_btn_row)
         rl.addWidget(grp5)
+
+        grp_export = QGroupBox("Export")
+        exp_lay = QHBoxLayout(grp_export)
+        exp_lay.setSpacing(8)
+        exp_lay.setContentsMargins(8, 4, 8, 8)
+        export_txt = QPushButton("Export Report (.txt)")
+        export_txt.setProperty("class", "secondary")
+        export_txt.clicked.connect(self._export_txt)
+        exp_lay.addWidget(export_txt)
+        export_csv = QPushButton("Export Timeline (.csv)")
+        export_csv.setProperty("class", "secondary")
+        export_csv.clicked.connect(self._export_csv)
+        exp_lay.addWidget(export_csv)
+        export_json = QPushButton("Export All (.json)")
+        export_json.setProperty("class", "secondary")
+        export_json.clicked.connect(self._export_json)
+        exp_lay.addWidget(export_json)
+        exp_lay.addStretch()
+        rl.addWidget(grp_export)
 
         rl.addStretch()
         scroll.setWidget(rw)
@@ -209,8 +253,10 @@ class TabSeo(QWidget):
         for t in result.get("titles", []):
             self.titles_lay.addWidget(CopyRow(t))
         self.desc.setPlainText(result.get("description", ""))
-        self.kw_chips.set(result.get("keywords", []))
-        self.ht_chips.set(result.get("hashtags", []), "#")
+        self._keywords = result.get("keywords", [])
+        self._hashtags = result.get("hashtags", [])
+        self.kw_chips.set(self._keywords)
+        self.ht_chips.set(self._hashtags, "#")
         self._notify(prov)
 
     def _on_err(self, msg):
@@ -223,8 +269,44 @@ class TabSeo(QWidget):
     def _copy_desc(self):
         t = self.desc.toPlainText()
         if t:
-            from PyQt6.QtWidgets import QApplication
             QApplication.clipboard().setText(t)
+
+    def _copy_keywords(self):
+        if self._keywords:
+            QApplication.clipboard().setText(", ".join(self._keywords))
+
+    def _copy_hashtags(self):
+        if self._hashtags:
+            text = " ".join(f"#{h}" for h in self._hashtags)
+            QApplication.clipboard().setText(text)
+
+    def _export_txt(self):
+        from core.export_engine import export_text_report
+        from PyQt6.QtWidgets import QFileDialog
+        path, _ = QFileDialog.getSaveFileName(self, "Export Report", "report.txt", "Text (*.txt)")
+        if path:
+            topic = self._topic
+            script = self._script
+            seo = {"titles": self._keywords, "description": self.desc.toPlainText(), "keywords": self._keywords, "hashtags": self._hashtags}
+            export_text_report(topic, script, seo, [], path)
+            QMessageBox.information(self, "Exported", f"Report saved to {path}")
+
+    def _export_csv(self):
+        from core.export_engine import export_csv_timeline
+        from PyQt6.QtWidgets import QFileDialog
+        path, _ = QFileDialog.getSaveFileName(self, "Export Timeline", "timeline.csv", "CSV (*.csv)")
+        if path:
+            export_csv_timeline([], path)
+            QMessageBox.information(self, "Exported", f"Timeline saved to {path}")
+
+    def _export_json(self):
+        from core.export_engine import export_all_json
+        from PyQt6.QtWidgets import QFileDialog
+        path, _ = QFileDialog.getSaveFileName(self, "Export All", "contentforge_export.json", "JSON (*.json)")
+        if path:
+            seo = {"titles": [c.text() for c in [self.titles_lay.itemAt(i).widget() for i in range(self.titles_lay.count()) if self.titles_lay.itemAt(i).widget()]], "description": self.desc.toPlainText(), "keywords": self._keywords, "hashtags": self._hashtags}
+            export_all_json(self._topic, self._script, seo, [], {}, path)
+            QMessageBox.information(self, "Exported", f"All data saved to {path}")
 
     def _notify(self, prov):
         if not prov or prov == "N/A":

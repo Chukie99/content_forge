@@ -48,7 +48,7 @@ class Badge(QLabel):
         if opacity < 1.0:
             bg_color = QColor(style["bg"])
             bg_color.setAlphaF(opacity)
-            bg_str = bg_color.name()
+            bg_str = f"rgba({bg_color.red()}, {bg_color.green()}, {bg_color.blue()}, {int(opacity * 255)})"
         else:
             bg_str = style["bg"]
 

@@ -1,5 +1,5 @@
 from core.ai_client import chat_completion
-from core.db import save_script
+from core.db import save_script, get_script_versions
 
 STYLE_INSTRUCTIONS = {
     "Misteri": (
@@ -80,17 +80,17 @@ def generate_script(
     reason: str,
     style: str,
     custom_style: str = "",
-) -> tuple[str | None, str | None]:
+) -> tuple[str | None, str | None, str | None]:
     user_prompt = _build_user_prompt(title, summary, reason, style, custom_style)
 
-    raw, provider = chat_completion(SYSTEM_PROMPT, user_prompt)
+    raw, provider, error = chat_completion(SYSTEM_PROMPT, user_prompt)
 
     if raw is None:
-        return None, None
+        return None, None, error
 
     script_text = raw.strip()
 
-    return script_text, provider
+    return script_text, provider, None
 
 
 def save_script_to_db(
@@ -98,9 +98,12 @@ def save_script_to_db(
     style: str,
     content: str,
 ) -> int:
+    versions = get_script_versions(topic_id)
+    next_version = (versions[0]["version"] + 1) if versions else 1
     return save_script({
         "topic_id": topic_id,
         "style": style,
         "content": content,
         "char_count": len(content),
+        "version": next_version,
     })

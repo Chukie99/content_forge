@@ -24,6 +24,15 @@ class SettingsDialog(QDialog):
     def _init_ui(self):
         layout = QVBoxLayout(self)
 
+        theme_group = QGroupBox("Theme")
+        theme_layout = QFormLayout(theme_group)
+
+        self.theme_combo = QComboBox()
+        self.theme_combo.addItems(["Dark", "Light"])
+        theme_layout.addRow("Theme:", self.theme_combo)
+
+        layout.addWidget(theme_group)
+
         provider_group = QGroupBox("Default Provider")
         provider_layout = QFormLayout(provider_group)
 
@@ -95,6 +104,9 @@ class SettingsDialog(QDialog):
         idx = 0 if default_provider == "openrouter" else 1
         self.provider_combo.setCurrentIndex(idx)
 
+        theme = get_setting("theme") or "dark"
+        self.theme_combo.setCurrentIndex(0 if theme == "dark" else 1)
+
     def _save_settings(self):
         from core.db import set_setting
 
@@ -106,5 +118,8 @@ class SettingsDialog(QDialog):
         provider = "openrouter" if self.provider_combo.currentIndex() == 0 else "groq"
         set_setting("default_provider", provider)
 
-        QMessageBox.information(self, "Success", "Settings saved.")
+        theme = "dark" if self.theme_combo.currentIndex() == 0 else "light"
+        set_setting("theme", theme)
+
+        QMessageBox.information(self, "Success", "Settings saved. Restart app to apply theme.")
         self.accept()

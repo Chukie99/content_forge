@@ -41,30 +41,49 @@ def _get_headers() -> dict:
     }
 
 
-def generate_keywords(script_text: str) -> tuple[list[str], str | None]:
+def generate_keywords(script_text: str) -> tuple[list[str], dict, str | None, str | None]:
     system_prompt = (
-        "You are an SEO expert. Extract 3-5 short search keywords from the video script. "
-        "Output ONLY a JSON array of strings, nothing else. "
-        'Example: ["keyword1", "keyword2", "keyword3"]'
+        "You are a video production assistant. Your job is to generate search keywords "
+        "for finding stock footage, b-roll, and visual references for a video.\n\n"
+        "From the given script, generate 15-20 keywords across these categories:\n"
+        "1. VISUAL OBJECTS (5-6): Specific objects, people, animals, items visible on screen\n"
+        "2. ACTIONS (4-5): What is happening, movements, activities\n"
+        "3. SETTINGS (3-4): Locations, environments, backgrounds\n"
+        "4. MOOD (2-3): Atmosphere, emotions, tones\n\n"
+        "Output ONLY a JSON object with these 4 arrays. Nothing else.\n"
+        'Example: {"visual": ["car crash", "police car"], "action": ["running", "arrested"], '
+        '"setting": ["street night", "courtroom"], "mood": ["tense", "dramatic"]}'
     )
-    user_prompt = f"Extract 3-5 search keywords from this script:\n\n{script_text[:2000]}"
+    user_prompt = f"Generate footage search keywords from this video script:\n\n{script_text[:2000]}"
 
-    raw, provider = chat_completion(system_prompt, user_prompt, temperature=0.3)
+    raw, provider, error = chat_completion(system_prompt, user_prompt, temperature=0.3)
     if raw is None:
-        return [], None
+        return [], {}, provider, error
 
-    match = re.search(r"\[.*?\]", raw, re.DOTALL)
+    code_block = re.search(r"```(?:json)?\s*(\{.*?\})\s*```", raw, re.DOTALL)
+    search_text = code_block.group(1) if code_block else raw
+
+    match = re.search(r"\{.*\}", search_text, re.DOTALL)
     if not match:
-        return [], provider
+        return [], {}, provider, None
 
     try:
-        keywords = json.loads(match.group(0))
-        if isinstance(keywords, list):
-            return [str(k) for k in keywords if k], provider
+        data = json.loads(match.group(0))
+        if isinstance(data, dict):
+            categorized = {}
+            all_kws = []
+            for key in ("visual", "action", "setting", "mood"):
+                items = data.get(key, [])
+                if isinstance(items, list):
+                    kws = [str(k) for k in items if k]
+                    categorized[key] = kws
+                    all_kws.extend(kws)
+            if all_kws:
+                return all_kws, categorized, provider, None
     except json.JSONDecodeError:
         pass
 
-    return [], provider
+    return [], {}, provider, None
 
 
 def scrape_youtube(query: str, max_results: int = 10) -> list[dict]:
@@ -175,7 +194,7 @@ def scrape_tiktok(query: str, max_results: int = 10) -> list[dict]:
 def scrape_instagram(query: str, max_results: int = 10) -> list[dict]:
     selectors_config = _load_selectors().get("instagram", {})
     base_url = selectors_config.get("base_url", "https://www.instagram.com")
-    hashtag = query.lstrip("#").replace(" ", "")
+    hashtag = quote_plus(query.lstrip("#").replace(" ", ""))
     search_url = f"{base_url}/explore/tags/{hashtag}/"
     sel = selectors_config.get("selectors", {})
 
@@ -236,6 +255,55 @@ SCRAPERS = {
     "YouTube": scrape_youtube,
     "TikTok": scrape_tiktok,
     "Instagram": scrape_instagram,
+}
+
+
+def scrape_pexels(query: str, max_results: int = 10) -> list[dict]:
+    url = f"https://www.pexels.com/search/videos/{quote_plus(query)}/"
+    return [{
+        "platform": "Pexels",
+        "title": f"Pexels: {query}",
+        "url": url,
+        "channel": "Pexels (Free Stock Videos)",
+        "thumbnail": "",
+        "views": None,
+        "duration": "",
+    }]
+
+
+def scrape_pixabay(query: str, max_results: int = 10) -> list[dict]:
+    url = f"https://pixabay.com/videos/search/{quote_plus(query)}/"
+    return [{
+        "platform": "Pixabay",
+        "title": f"Pixabay: {query}",
+        "url": url,
+        "channel": "Pixabay (Free Stock Videos)",
+        "thumbnail": "",
+        "views": None,
+        "duration": "",
+    }]
+
+
+def scrape_x(query: str, max_results: int = 10) -> list[dict]:
+    url = f"https://x.com/search?q={quote_plus(query)}&src=typed_query&f=video"
+    return [{
+        "platform": "X",
+        "title": f"X/Twitter: {query}",
+        "url": url,
+        "channel": "X/Twitter Search",
+        "thumbnail": "",
+        "views": None,
+        "duration": "",
+    }]
+
+
+SCRAPERS = {
+    "YouTube": scrape_youtube,
+    "TikTok": scrape_tiktok,
+    "Instagram": scrape_instagram,
+    "Pexels": scrape_pexels,
+    "Pixabay": scrape_pixabay,
+    "X": scrape_x,
 }
 
 
