@@ -7,7 +7,10 @@
 1. Buka menu File → Settings
 2. Pilih provider (OpenRouter atau Groq)
 3. Masukkan API Key (gratis dari openrouter.ai atau console.groq.com)
-4. Klik Save
+4. Klik "Test Connection" untuk verifikasi key
+5. Klik "Refresh" untuk load daftar model tersedia
+6. (Opsional) Masukkan Pexels/Pixabay API Key untuk footage gratis
+7. Klik Save
 ```
 
 ### 2. Proses Pembuatan Video
@@ -70,6 +73,48 @@ Sources:
 
 ## Fitur Tambahan
 
+### Niche Templates
+```
+1. Di Tahap 1, pilih "Niche Template" dari dropdown
+2. Klik "Manage" untuk buat/edit/delete template
+3. Setiap template punya: nama, kategori, emotion triggers, gaya hook
+4. Template bawaan: "Commentary & Drama (Issei Nugroho)"
+```
+
+### Voice Over (TTS)
+```
+1. Di Tahap 2, setelah generate naskah
+2. Pilih suara dari dropdown (ID/EN/JP/KR/CN/MY/TH/VN)
+3. Klik "Generate Voice Over"
+4. Klik "▶ Play" untuk preview
+5. Klik "Save Audio As..." untuk simpan .mp3
+```
+
+### Batch Generation
+```
+1. Ctrl+B atau View → Batch Mode
+2. Atur parameter: mode, jumlah topik, gaya script
+3. Centang "Auto-generate script" jika ingin langsung dapat naskah
+4. Klik "Start Batch Generation"
+5. Progress bar & status per baris akan update
+6. Klik "Gunakan" pada baris yang sudah selesai
+```
+
+### Export Subtitle (.srt)
+```
+1. Di Tahap 4 (SEO), scroll ke Export
+2. Klik "Export Subtitle (.srt)"
+3. Pilih lokasi simpan
+4. File .srt siap di-import ke video editor
+```
+
+### Export EDL
+```
+1. Di Tahap 4 (SEO), scroll ke Export
+2. Klik "Export EDL"
+3. File EDL siap di-import ke CapCut/Premiere/DaVinci
+```
+
 ### Translate Naskah
 ```
 1. Di Tahap 2, scroll ke bawah
@@ -126,7 +171,11 @@ Sources:
 
 | Masalah | Solusi |
 |---------|--------|
-| "API Key not valid" | Settings → masukkan key baru |
+| "API Key not valid" | Settings → masukkan key baru, atau klik "Test Connection" |
 | "No response from AI" | Coba provider lain (Groq/OpenRouter) |
 | Video tidak muncul | Coba keyword berbeda |
 | Naskah terlalu panjang | Kurangi jumlah topik di Tahap 1 |
+| "Pexels API key belum diisi" | Settings → masukkan Pexels API key |
+| "TikTok/Instagram scraping dinonaktifkan" | Settings → centang Enable TikTok/Instagram |
+| TTS error | Jalankan: pip install edge-tts |
+| Build EXE gagal | Jalankan: pip install pyinstaller, lalu python build.py |

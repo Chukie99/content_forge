@@ -76,6 +76,7 @@ class TabSeo(QWidget):
         self._script = ""
         self._keywords = []
         self._hashtags = []
+        self._video_mode = "shorts"
         self._init_ui()
 
     def _init_ui(self):
@@ -204,6 +205,22 @@ class TabSeo(QWidget):
         export_json.setProperty("class", "secondary")
         export_json.clicked.connect(self._export_json)
         exp_lay.addWidget(export_json)
+        export_srt = QPushButton("Export Subtitle (.srt)")
+        export_srt.setProperty("class", "secondary")
+        export_srt.clicked.connect(self._export_srt)
+        exp_lay.addWidget(export_srt)
+        export_edl = QPushButton("Export EDL")
+        export_edl.setProperty("class", "secondary")
+        export_edl.clicked.connect(self._export_edl)
+        exp_lay.addWidget(export_edl)
+        export_chapters = QPushButton("Export Chapter Markers")
+        export_chapters.setProperty("class", "secondary")
+        export_chapters.clicked.connect(self._export_chapters)
+        exp_lay.addWidget(export_chapters)
+        export_srt_long = QPushButton("Export SRT (Long)")
+        export_srt_long.setProperty("class", "secondary")
+        export_srt_long.clicked.connect(self._export_srt_long)
+        exp_lay.addWidget(export_srt_long)
         exp_lay.addStretch()
         rl.addWidget(grp_export)
 
@@ -214,6 +231,7 @@ class TabSeo(QWidget):
     def set_data(self, topic, script):
         self._topic = topic
         self._script = script
+        self._video_mode = topic.get("video_mode", "shorts")
         self.title_lbl.setText(topic.get("title", "-"))
         self.sum_lbl.setText(topic.get("summary", "-"))
 
@@ -307,6 +325,45 @@ class TabSeo(QWidget):
             seo = {"titles": [c.text() for c in [self.titles_lay.itemAt(i).widget() for i in range(self.titles_lay.count()) if self.titles_lay.itemAt(i).widget()]], "description": self.desc.toPlainText(), "keywords": self._keywords, "hashtags": self._hashtags}
             export_all_json(self._topic, self._script, seo, [], {}, path)
             QMessageBox.information(self, "Exported", f"All data saved to {path}")
+
+    def _export_srt(self):
+        from core.export_engine import export_srt
+        from PyQt6.QtWidgets import QFileDialog
+        path, _ = QFileDialog.getSaveFileName(self, "Export Subtitle", "subtitle.srt", "SRT (*.srt)")
+        if path:
+            timeline = getattr(self, "_timeline", [])
+            export_srt(timeline, self._script, path)
+            QMessageBox.information(self, "Exported", f"Subtitle saved to {path}")
+
+    def _export_edl(self):
+        from core.export_engine import export_edl
+        from PyQt6.QtWidgets import QFileDialog
+        path, _ = QFileDialog.getSaveFileName(self, "Export EDL", "timeline.edl", "EDL (*.edl)")
+        if path:
+            timeline = getattr(self, "_timeline", [])
+            export_edl(timeline, path)
+            QMessageBox.information(self, "Exported", f"EDL saved to {path}")
+
+    def set_timeline(self, timeline):
+        self._timeline = timeline
+
+    def _export_chapters(self):
+        from core.export_engine import export_chapter_markers
+        from PyQt6.QtWidgets import QFileDialog
+        path, _ = QFileDialog.getSaveFileName(self, "Export Chapter Markers", "chapters.txt", "Text (*.txt)")
+        if path:
+            timeline = getattr(self, "_timeline", [])
+            export_chapter_markers(timeline, path)
+            QMessageBox.information(self, "Exported", f"Chapter markers saved to {path}")
+
+    def _export_srt_long(self):
+        from core.export_engine import export_srt_long
+        from PyQt6.QtWidgets import QFileDialog
+        path, _ = QFileDialog.getSaveFileName(self, "Export SRT (Long)", "subtitle_long.srt", "SRT (*.srt)")
+        if path:
+            timeline = getattr(self, "_timeline", [])
+            export_srt_long(timeline, self._script, path)
+            QMessageBox.information(self, "Exported", f"Long-form SRT saved to {path}")
 
     def _notify(self, prov):
         if not prov or prov == "N/A":

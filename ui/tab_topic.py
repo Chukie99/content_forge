@@ -2,7 +2,8 @@ from PyQt6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QGridLayout, QLabel,
     QComboBox, QLineEdit, QSpinBox, QPushButton, QTableWidget,
     QTableWidgetItem, QHeaderView, QCheckBox, QGroupBox,
-    QScrollArea, QFrame, QMessageBox, QProgressBar,
+    QScrollArea, QFrame, QMessageBox, QProgressBar, QRadioButton,
+    QButtonGroup,
 )
 from PyQt6.QtCore import Qt, QThread, pyqtSignal
 
@@ -11,24 +12,30 @@ from core.topic_engine import generate_topics
 from ui.components.badge import Badge
 from ui.components.spinner import Spinner
 
+MODE_SHORTS = "shorts"
+MODE_LONG = "long"
+
 
 class GenerateWorker(QThread):
     finished = pyqtSignal(list, str)
     error = pyqtSignal(str)
 
-    def __init__(self, mode, language, categories, target_audience, count):
+    def __init__(self, mode, language, categories, target_audience, count, template_id=None, video_mode="shorts"):
         super().__init__()
         self.mode = mode
         self.language = language
         self.categories = categories
         self.target_audience = target_audience
         self.count = count
+        self.template_id = template_id
+        self.video_mode = video_mode
 
     def run(self):
         try:
             topics, provider, error = generate_topics(
                 self.mode, self.language, self.categories,
-                self.target_audience, self.count,
+                self.target_audience, self.count, self.template_id,
+                self.video_mode,
             )
             if error and not topics:
                 self.error.emit(error)
@@ -53,17 +60,69 @@ class TabTopic(QWidget):
         self._worker = None
         self._topics = []
         self._category_checks = []
+        self._niche_templates = []
+        self._video_mode = MODE_SHORTS
         self._init_ui()
+        self._load_niche_templates()
 
     def _init_ui(self):
-        main = QVBoxLayout(self)
-        main.setContentsMargins(8, 8, 8, 8)
-        main.setSpacing(6)
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.setSpacing(0)
+
+        param_scroll = QScrollArea()
+        param_scroll.setWidgetResizable(True)
+        param_scroll.setFrameShape(QFrame.Shape.NoFrame)
+
+        content = QWidget()
+        main = QVBoxLayout(content)
+        main.setContentsMargins(15, 15, 15, 15)
+        main.setSpacing(15)
+
+        grp_mode = QGroupBox("Video Mode")
+        mode_lay = QHBoxLayout(grp_mode)
+        mode_lay.setSpacing(16)
+        mode_lay.setContentsMargins(12, 16, 12, 12)
+
+        self._mode_group = QButtonGroup(self)
+        self.radio_shorts = QRadioButton("Shorts / TikTok (< 1 Menit)")
+        self.radio_shorts.setChecked(True)
+        self.radio_shorts.setToolTip("Topik pendek, hook kuat, durasi < 60 detik")
+        self._mode_group.addButton(self.radio_shorts, 0)
+        mode_lay.addWidget(self.radio_shorts)
+
+        self.radio_long = QRadioButton("YouTube Long Video (8-15+ Menit)")
+        self.radio_long.setToolTip("Topik mendalam, multi-chapter, durasi 8-15+ menit")
+        self._mode_group.addButton(self.radio_long, 1)
+        mode_lay.addWidget(self.radio_long)
+
+        mode_lay.addStretch()
+
+        self._mode_desc = QLabel("Short-form: Hook kuat, single angle, < 60 detik")
+        self._mode_desc.setStyleSheet("color: #8B95A1; font-size: 11px;")
+        mode_lay.addWidget(self._mode_desc)
+
+        self.radio_shorts.toggled.connect(self._on_mode_changed)
+
+        main.addWidget(grp_mode)
 
         grp1 = QGroupBox("Parameter Riset")
         g1 = QVBoxLayout(grp1)
         g1.setSpacing(12)
-        g1.setContentsMargins(10, 8, 10, 10)
+        g1.setContentsMargins(12, 16, 12, 12)
+
+        row_niche = QHBoxLayout()
+        row_niche.setSpacing(12)
+        row_niche.addWidget(QLabel("Niche Template:"))
+        self.niche_combo = QComboBox()
+        self.niche_combo.setMinimumWidth(200)
+        row_niche.addWidget(self.niche_combo, 1)
+        self.manage_niche_btn = QPushButton("Manage")
+        self.manage_niche_btn.setProperty("class", "secondary")
+        self.manage_niche_btn.setFixedWidth(80)
+        self.manage_niche_btn.clicked.connect(self._open_niche_manager)
+        row_niche.addWidget(self.manage_niche_btn)
+        g1.addLayout(row_niche)
 
         row1 = QHBoxLayout()
         row1.setSpacing(12)
@@ -117,13 +176,13 @@ class TabTopic(QWidget):
 
         grp_cat = QGroupBox("Kategori")
         cat_lay = QVBoxLayout(grp_cat)
-        cat_lay.setSpacing(4)
-        cat_lay.setContentsMargins(8, 4, 8, 8)
+        cat_lay.setSpacing(6)
+        cat_lay.setContentsMargins(12, 16, 12, 12)
 
-        scroll = QScrollArea()
-        scroll.setWidgetResizable(True)
-        scroll.setFixedHeight(100)
-        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        cat_scroll = QScrollArea()
+        cat_scroll.setWidgetResizable(True)
+        cat_scroll.setFixedHeight(100)
+        cat_scroll.setFrameShape(QFrame.Shape.NoFrame)
         cat_w = QWidget()
         self._cat_lay = QGridLayout(cat_w)
         self._cat_lay.setSpacing(4)
@@ -135,8 +194,8 @@ class TabTopic(QWidget):
             self._category_checks.append(cb)
             self._cat_lay.addWidget(cb, i // cols, i % cols)
 
-        scroll.setWidget(cat_w)
-        cat_lay.addWidget(scroll)
+        cat_scroll.setWidget(cat_w)
+        cat_lay.addWidget(cat_scroll)
 
         add_row = QHBoxLayout()
         add_row.setSpacing(4)
@@ -171,8 +230,14 @@ class TabTopic(QWidget):
         self.provider_label = QLabel("")
         main.addWidget(self.provider_label)
 
+        main.addStretch()
+
+        param_scroll.setWidget(content)
+        outer.addWidget(param_scroll, 1)
+
         grp2 = QGroupBox("Hasil Riset")
         g2 = QVBoxLayout(grp2)
+        g2.setContentsMargins(12, 16, 12, 12)
 
         self.table = QTableWidget()
         self.table.setColumnCount(5)
@@ -189,7 +254,18 @@ class TabTopic(QWidget):
         self.table.setAlternatingRowColors(True)
         g2.addWidget(self.table)
 
-        main.addWidget(grp2, 1)
+        outer.addWidget(grp2, 2)
+
+    def _on_mode_changed(self):
+        if self.radio_shorts.isChecked():
+            self._video_mode = MODE_SHORTS
+            self._mode_desc.setText("Short-form: Hook kuat, single angle, < 60 detik")
+        else:
+            self._video_mode = MODE_LONG
+            self._mode_desc.setText("Long-form: Multi-chapter, deep dive, 8-15+ menit")
+
+    def get_video_mode(self):
+        return self._video_mode
 
     def _add_category(self):
         name = self.new_cat_input.text().strip()
@@ -226,9 +302,12 @@ class TabTopic(QWidget):
         else:
             lang = "en"
 
+        template_id = self.niche_combo.currentData()
+
         self._worker = GenerateWorker(
             self.mode_combo.currentText(), lang, cats,
             self.audience_combo.currentText(), self.count_spin.value(),
+            template_id, self._video_mode,
         )
         self._worker.finished.connect(self._on_done)
         self._worker.error.connect(self._on_error)
@@ -283,3 +362,34 @@ class TabTopic(QWidget):
                 w.notify_provider(provider)
                 break
             w = w.parent()
+
+    def _load_niche_templates(self):
+        import json
+        from core.db import get_niche_templates, seed_default_niche_template
+        seed_default_niche_template()
+        self._niche_templates = get_niche_templates()
+        self.niche_combo.clear()
+        for t in self._niche_templates:
+            self.niche_combo.addItem(t["name"], t["id"])
+        self.niche_combo.currentIndexChanged.connect(self._on_niche_changed)
+
+    def _on_niche_changed(self, index):
+        if index < 0 or index >= len(self._niche_templates):
+            return
+        t = self._niche_templates[index]
+        clusters = json.loads(t.get("clusters_json", "[]"))
+        emotions = json.loads(t.get("emotion_triggers_json", "[]"))
+        self._update_categories_from_clusters(clusters)
+
+    def _update_categories_from_clusters(self, clusters):
+        for cb in self._category_checks:
+            cb.setChecked(False)
+        for cb in self._category_checks:
+            if cb.text() in clusters:
+                cb.setChecked(True)
+
+    def _open_niche_manager(self):
+        from ui.niche_dialog import NicheTemplateDialog
+        dialog = NicheTemplateDialog(self)
+        dialog.template_changed.connect(self._load_niche_templates)
+        dialog.exec()

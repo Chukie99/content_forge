@@ -1,8 +1,9 @@
+import os
 import requests
 from PyQt6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QLineEdit,
     QPushButton, QCheckBox, QGroupBox, QGridLayout, QScrollArea,
-    QFrame, QProgressBar, QMessageBox, QSplitter,
+    QFrame, QProgressBar, QMessageBox, QSplitter, QFileDialog,
 )
 from PyQt6.QtCore import Qt, QThread, pyqtSignal, QSize, QUrl
 from PyQt6.QtGui import QPixmap, QDesktopServices, QImage
@@ -50,12 +51,13 @@ class SearchWorker(QThread):
 class TimelineWorker(QThread):
     done = pyqtSignal(list, str)
     err = pyqtSignal(str)
-    def __init__(self, script):
+    def __init__(self, script, video_mode="shorts"):
         super().__init__()
         self.script = script
+        self.video_mode = video_mode
     def run(self):
         try:
-            timeline, provider, error = generate_timeline(self.script)
+            timeline, provider, error = generate_timeline(self.script, self.video_mode)
             if error and not timeline:
                 self.err.emit(error)
                 return
@@ -81,6 +83,31 @@ class ThumbLoader(QThread):
             pass
 
 
+class DownloadWorker(QThread):
+    progress = pyqtSignal(int)
+    done = pyqtSignal(str)
+    err = pyqtSignal(str)
+    def __init__(self, url, filepath):
+        super().__init__()
+        self.url = url
+        self.filepath = filepath
+    def run(self):
+        try:
+            resp = requests.get(self.url, stream=True, timeout=60)
+            resp.raise_for_status()
+            total = int(resp.headers.get("content-length", 0))
+            downloaded = 0
+            with open(self.filepath, "wb") as f:
+                for chunk in resp.iter_content(chunk_size=8192):
+                    f.write(chunk)
+                    downloaded += len(chunk)
+                    if total > 0:
+                        self.progress.emit(int(downloaded * 100 / total))
+            self.done.emit(self.filepath)
+        except Exception as e:
+            self.err.emit(str(e))
+
+
 P_COLORS = {"YouTube": "#FF4444", "TikTok": "#25F4EE", "Instagram": "#E1306C"}
 
 
@@ -89,9 +116,10 @@ class VCard(QFrame):
         super().__init__()
         self.data = data
         self._loader = None
+        self._dl_worker = None
         self.setFrameShape(QFrame.Shape.NoFrame)
         self.setFixedWidth(200)
-        self.setFixedHeight(195)
+        self.setFixedHeight(240)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setStyleSheet("""
             VCard { background: #1C2128; border: 1px solid #2A3138; border-radius: 8px; padding: 6px; }
@@ -125,6 +153,11 @@ class VCard(QFrame):
             cl.setStyleSheet("color: #5A6370; font-size: 10px; background: transparent;")
             lay.addWidget(cl)
 
+        if data.get("duration"):
+            dur_lbl = QLabel(f"Durasi: {data['duration']}")
+            dur_lbl.setStyleSheet("color: #8B95A1; font-size: 10px; background: transparent;")
+            lay.addWidget(dur_lbl)
+
         bot = QHBoxLayout()
         plat = data.get("platform", "")
         pc = P_COLORS.get(plat, "#5A6370")
@@ -132,6 +165,22 @@ class VCard(QFrame):
         badge.setStyleSheet(f"background: {pc}22; color: {pc}; border: 1px solid {pc}44; border-radius: 3px; font-size: 9px; font-weight: 700; padding: 1px 5px;")
         bot.addWidget(badge)
         bot.addStretch()
+
+        if data.get("downloadable") and data.get("direct_video_url"):
+            dl_btn = QPushButton("⬇")
+            dl_btn.setFixedSize(22, 22)
+            dl_btn.setToolTip("Download video")
+            dl_btn.setStyleSheet("background: #4FBF8B22; color: #4FBF8B; border: 1px solid #4FBF8B44; border-radius: 3px; font-size: 11px;")
+            dl_btn.clicked.connect(self._download_video)
+            bot.addWidget(dl_btn)
+
+        copy_link_btn = QPushButton("🔗")
+        copy_link_btn.setFixedSize(22, 22)
+        copy_link_btn.setToolTip("Copy link")
+        copy_link_btn.setStyleSheet("background: #2A3138; color: #8B95A1; border: none; border-radius: 3px; font-size: 11px;")
+        copy_link_btn.clicked.connect(self._copy_link)
+        bot.addWidget(copy_link_btn)
+
         ob = QPushButton("↗")
         ob.setFixedSize(22, 22)
         ob.setStyleSheet("background: #2A3138; color: #8B95A1; border: none; border-radius: 3px; font-size: 11px;")
@@ -139,8 +188,45 @@ class VCard(QFrame):
         bot.addWidget(ob)
         lay.addLayout(bot)
 
+        self._dl_progress = QProgressBar()
+        self._dl_progress.setRange(0, 100)
+        self._dl_progress.setFixedHeight(3)
+        self._dl_progress.setVisible(False)
+        lay.addWidget(self._dl_progress)
+
     def _set_thumb(self, p):
         self.thumb.setPixmap(p.scaled(QSize(188, 106), Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation))
+
+    def _copy_link(self):
+        from PyQt6.QtWidgets import QApplication
+        url = self.data.get("url", "")
+        QApplication.clipboard().setText(url)
+
+    def _download_video(self):
+        direct_url = self.data.get("direct_video_url", "")
+        if not direct_url:
+            return
+        default_name = f"video_{self.data.get('video_id', 'unknown')}.mp4"
+        filepath, _ = QFileDialog.getSaveFileName(
+            self, "Simpan Video", default_name, "Video (*.mp4)"
+        )
+        if not filepath:
+            return
+        self._dl_progress.setVisible(True)
+        self._dl_progress.setValue(0)
+        self._dl_worker = DownloadWorker(direct_url, filepath)
+        self._dl_worker.progress.connect(self._dl_progress.setValue)
+        self._dl_worker.done.connect(self._on_dl_done)
+        self._dl_worker.err.connect(self._on_dl_err)
+        self._dl_worker.start()
+
+    def _on_dl_done(self, path):
+        self._dl_progress.setVisible(False)
+        QMessageBox.information(self, "Downloaded", f"Video tersimpan ke:\n{path}")
+
+    def _on_dl_err(self, msg):
+        self._dl_progress.setVisible(False)
+        QMessageBox.critical(self, "Download Error", f"Gagal download: {msg}")
 
 
 class TabVideo(QWidget):
@@ -152,6 +238,7 @@ class TabVideo(QWidget):
         self._script_text = ""
         self._all_kws = []
         self._timeline_data = []
+        self._video_mode = "shorts"
         self._init_ui()
 
     def _init_ui(self):
@@ -305,8 +392,9 @@ class TabVideo(QWidget):
         self.splitter.setSizes([250, 350])
         main.addWidget(self.splitter, 1)
 
-    def set_script_text(self, t):
+    def set_script_text(self, t, video_mode="shorts"):
         self._script_text = t
+        self._video_mode = video_mode
 
     def _auto_generate_keywords(self):
         self._auto_kw()
@@ -362,7 +450,7 @@ class TabVideo(QWidget):
         self.timeline_btn.setText("  Generating...")
         self._tl_spinner.start()
         self.status.setText("Membuat timeline footage...")
-        self._tl_worker = TimelineWorker(self._script_text)
+        self._tl_worker = TimelineWorker(self._script_text, self._video_mode)
         self._tl_worker.done.connect(self._tl_done)
         self._tl_worker.err.connect(self._tl_err)
         self._tl_worker.start()

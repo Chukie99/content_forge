@@ -42,6 +42,48 @@ RULES:
 - Do NOT include stage directions, scene descriptions, or speaker labels.
 - Just the spoken words, ready to be read aloud."""
 
+LONG_FORM_SYSTEM_PROMPT = """You are an expert long-form YouTube script writer.
+Write a complete, structured voice-over script with chapters based on the topic provided.
+
+RULES:
+- Write in the SAME LANGUAGE as the topic (Indonesian if topic is in Indonesian, English if English).
+- Output MUST use this EXACT chapter structure format:
+
+[HOOK]
+(sp opening hook 1-2 kalimat yang bikin penasaran)
+
+[INTRO]
+(salam pembuka + overview apa yang akan dibahas di video ini)
+
+[CHAPTER 1: Judul Bab 1]
+(konten bab 1, 150-300 kata)
+
+[CHAPTER 2: Judul Bab 2]
+(konten bab 2, 150-300 kata)
+
+[CHAPTER 3: Judul Bab 3]
+(konten bab 3, 150-300 kata)
+
+(Tambahkan CHAPTER 4, 5, dst jika topik membutuhkan)
+
+[OUTRO & CTA]
+(rangkuman singkat + call to action)
+
+SCRIPT LENGTH:
+- Minimum 800 kata, optimal 1200-2000 kata untuk video 8-15 menit.
+- Setiap chapter minimal 150 kata.
+- Hook harus kuat tapi tetap informatif.
+
+STYLE:
+- Gunakan bahasa percakapan alami (voice-over style).
+- Variasikan ritme: kalimat pendek untuk penekanan, kalimat panjang untuk penjelasan.
+- Sisipkan transisi antar chapter yang natural.
+- Gunakan angka, fakta, atau contoh konkret untuk kredibilitas.
+- Akhiri dengan CTA yang relevan dengan topik.
+
+Do NOT include stage directions, scene descriptions, or speaker labels.
+Just the spoken words with chapter markers."""
+
 
 def _build_user_prompt(
     title: str,
@@ -49,6 +91,8 @@ def _build_user_prompt(
     reason: str,
     style: str,
     custom_style: str = "",
+    video_mode: str = "shorts",
+    chapters: list[str] | None = None,
 ) -> str:
     style_instruction = STYLE_INSTRUCTIONS.get(style, "")
     if style == "Custom" and custom_style:
@@ -65,11 +109,22 @@ def _build_user_prompt(
     if style_instruction:
         parts.append(f"Instruksi gaya: {style_instruction}")
 
-    parts.extend([
-        "",
-        "Tulis naskah lengkap siap voice-over dalam bahasa yang sama dengan topik.",
-        "HANYA teks naskah saja. Tanpa penjelasan lain.",
-    ])
+    if video_mode == "long":
+        if chapters:
+            parts.append(f"\nChapter yang direncanakan: {', '.join(chapters)}")
+        parts.extend([
+            "",
+            "Tulis naskah LENGKAP SIAP VOICE-OVER untuk video YouTube long-form (8-15+ menit).",
+            "Gunakan format [HOOK], [INTRO], [CHAPTER 1: Judul], [CHAPTER 2: Judul], ..., [OUTRO & CTA].",
+            "Minimal 800 kata, optimal 1200-2000 kata.",
+            "HANYA teks naskah dengan chapter markers. Tanpa penjelasan lain.",
+        ])
+    else:
+        parts.extend([
+            "",
+            "Tulis naskah lengkap siap voice-over dalam bahasa yang sama dengan topik.",
+            "HANYA teks naskah saja. Tanpa penjelasan lain.",
+        ])
 
     return "\n".join(parts)
 
@@ -80,10 +135,13 @@ def generate_script(
     reason: str,
     style: str,
     custom_style: str = "",
+    video_mode: str = "shorts",
+    chapters: list[str] | None = None,
 ) -> tuple[str | None, str | None, str | None]:
-    user_prompt = _build_user_prompt(title, summary, reason, style, custom_style)
+    user_prompt = _build_user_prompt(title, summary, reason, style, custom_style, video_mode, chapters)
+    system = LONG_FORM_SYSTEM_PROMPT if video_mode == "long" else SYSTEM_PROMPT
 
-    raw, provider, error = chat_completion(SYSTEM_PROMPT, user_prompt)
+    raw, provider, error = chat_completion(system, user_prompt)
 
     if raw is None:
         return None, None, error

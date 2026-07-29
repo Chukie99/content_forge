@@ -1,7 +1,11 @@
 import json
 import re
+import logging
 import requests
+from pathlib import Path
 from core.ai_client import chat_completion
+
+DEBUG_LOG = Path(__file__).parent.parent / "debug_trending.txt"
 
 TRENDING_SYSTEM_PROMPT = """You are a trending content analyst. Given a list of trending topics from various sources, suggest 5-8 video topic ideas that are viral-worthy.
 
@@ -18,7 +22,16 @@ Output ONLY a JSON array. Nothing else.
 """
 
 
+def _log_debug(msg: str) -> None:
+    try:
+        with open(DEBUG_LOG, "a", encoding="utf-8") as f:
+            f.write(f"[{__import__('datetime').datetime.now().isoformat()}] {msg}\n")
+    except Exception:
+        pass
+
+
 def fetch_google_trends() -> list[dict]:
+    results = []
     try:
         url = "https://trends.google.com/trending?geo=ID&hours=24"
         headers = {
@@ -27,23 +40,34 @@ def fetch_google_trends() -> list[dict]:
         resp = requests.get(url, headers=headers, timeout=15)
         if resp.status_code == 200:
             titles = re.findall(r'"title":"([^"]+)"', resp.text)
-            return [{"title": t, "source": "Google Trends"} for t in titles[:10]]
-    except Exception:
-        pass
-    return []
+            results = [{"title": t, "source": "Google Trends"} for t in titles[:10]]
+            _log_debug(f"Google Trends: {len(results)} results")
+        else:
+            _log_debug(f"Google Trends: HTTP {resp.status_code}")
+    except requests.Timeout:
+        _log_debug("Google Trends: timeout")
+    except requests.ConnectionError:
+        _log_debug("Google Trends: connection error")
+    except Exception as e:
+        _log_debug(f"Google Trends: unexpected error: {e}")
+    return results
 
 
 def fetch_youtube_trending() -> list[dict]:
+    results = []
     try:
         import yt_dlp
         ydl_opts = {"quiet": True, "no_warnings": True, "skip_download": True, "extract_flat": True}
         with yt_dlp.YoutubeDL(ydl_opts) as ydl:
             info = ydl.extract_info("https://www.youtube.com/feed/trending?gl=ID", download=False)
             if info and "entries" in info:
-                return [{"title": e.get("title", ""), "source": "YouTube Trending"} for e in info["entries"][:10] if e]
-    except Exception:
-        pass
-    return []
+                results = [{"title": e.get("title", ""), "source": "YouTube Trending"} for e in info["entries"][:10] if e]
+                _log_debug(f"YouTube Trending: {len(results)} results")
+    except ImportError:
+        _log_debug("YouTube Trending: yt-dlp not installed")
+    except Exception as e:
+        _log_debug(f"YouTube Trending: error: {e}")
+    return results
 
 
 def analyze_trends(trends: list[dict], topic: str = "") -> tuple[list[dict], str | None, str | None]:
@@ -81,6 +105,6 @@ def analyze_trends(trends: list[dict], topic: str = "") -> tuple[list[dict], str
                     valid.append(item)
             return valid, provider, None
     except json.JSONDecodeError:
-        pass
+        _log_debug(f"Trending parse: invalid JSON response")
 
     return [], provider, None

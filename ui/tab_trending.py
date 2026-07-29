@@ -19,8 +19,23 @@ class TrendWorker(QThread):
     def run(self):
         from core.trending_engine import fetch_google_trends, fetch_youtube_trending, analyze_trends
         trends = []
-        trends.extend(fetch_google_trends())
-        trends.extend(fetch_youtube_trending())
+        errors = []
+
+        try:
+            gt = fetch_google_trends()
+            trends.extend(gt)
+        except Exception as e:
+            errors.append(f"Google Trends: {e}")
+
+        try:
+            yt = fetch_youtube_trending()
+            trends.extend(yt)
+        except Exception as e:
+            errors.append(f"YouTube Trending: {e}")
+
+        if not trends:
+            self.error.emit("Tidak ada data trending dari semua sumber. " + "; ".join(errors))
+            return
 
         ideas, prov, err = analyze_trends(trends, self.topic)
         if err:
@@ -130,7 +145,6 @@ class TabTrending(QWidget):
         card.setStyleSheet("""
             QFrame { background: #1E2430; border: 1px solid #2A3138; border-radius: 6px; padding: 8px; }
         """)
-        card.setFixedHeight(120)
         lay = QVBoxLayout(card)
         lay.setContentsMargins(8, 6, 8, 6)
         lay.setSpacing(4)

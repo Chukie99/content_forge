@@ -1,3 +1,5 @@
+import json
+
 from PyQt6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
     QTableWidget, QTableWidgetItem, QHeaderView, QGroupBox,
@@ -212,6 +214,3 @@ class TabHistory(QWidget):
         if reply == QMessageBox.StandardButton.Yes:
             delete_session(sid)
             self.refresh()
-
-
-import json

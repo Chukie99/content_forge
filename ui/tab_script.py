@@ -3,7 +3,9 @@ from PyQt6.QtWidgets import (
     QComboBox, QPushButton, QTextEdit, QGroupBox, QFileDialog,
     QMessageBox, QProgressBar, QFrame,
 )
-from PyQt6.QtCore import Qt, QThread, pyqtSignal
+from PyQt6.QtCore import Qt, QThread, pyqtSignal, QUrl
+from PyQt6.QtMultimedia import QMediaPlayer, QAudioOutput
+from PyQt6.QtGui import QDesktopServices
 
 from core.script_engine import generate_script, save_script_to_db
 from core.translate_engine import detect_language, translate_text, TARGET_LANGS
@@ -16,17 +18,22 @@ class Worker(QThread):
     finished = pyqtSignal(str, str)
     error = pyqtSignal(str)
 
-    def __init__(self, title, summary, reason, style, custom):
+    def __init__(self, title, summary, reason, style, custom, video_mode="shorts", chapters=None):
         super().__init__()
         self.title = title
         self.summary = summary
         self.reason = reason
         self.style = style
         self.custom = custom
+        self.video_mode = video_mode
+        self.chapters = chapters or []
 
     def run(self):
         try:
-            s, p, err = generate_script(self.title, self.summary, self.reason, self.style, self.custom)
+            s, p, err = generate_script(
+                self.title, self.summary, self.reason, self.style, self.custom,
+                self.video_mode, self.chapters,
+            )
             if s is None:
                 self.error.emit(err or "Tidak ada respons dari AI.")
                 return
@@ -51,6 +58,27 @@ class TranslateWorker(QThread):
                 self.error.emit(err)
             else:
                 self.finished.emit(result, prov or "N/A")
+        except Exception as e:
+            self.error.emit(str(e))
+
+
+class TTSWorker(QThread):
+    finished = pyqtSignal(str)
+    error = pyqtSignal(str)
+
+    def __init__(self, text, voice_id):
+        super().__init__()
+        self.text = text
+        self.voice_id = voice_id
+
+    def run(self):
+        try:
+            from core.tts_engine import generate_voice_over
+            path, err = generate_voice_over(self.text, self.voice_id)
+            if err:
+                self.error.emit(err)
+            else:
+                self.finished.emit(path)
         except Exception as e:
             self.error.emit(str(e))
 
@@ -218,6 +246,61 @@ class TabScript(QWidget):
 
         main.addWidget(grp_translate)
 
+        grp_tts = QGroupBox("Voice Over (TTS)")
+        gt = QVBoxLayout(grp_tts)
+        gt.setSpacing(6)
+        gt.setContentsMargins(8, 4, 8, 8)
+
+        tts_row = QHBoxLayout()
+        tts_row.setSpacing(8)
+        self.tts_voice_combo = QComboBox()
+        self.tts_voice_combo.setMinimumWidth(250)
+        tts_row.addWidget(self.tts_voice_combo)
+        self.tts_btn = QPushButton("Generate Voice Over")
+        self.tts_btn.setProperty("class", "primary")
+        self.tts_btn.setFixedWidth(160)
+        self.tts_btn.clicked.connect(self._generate_tts)
+        tts_row.addWidget(self.tts_btn)
+        self._tts_spinner = Spinner(12, "#E8A33D")
+        self._tts_spinner.hide()
+        tts_row.addWidget(self._tts_spinner)
+        tts_row.addStretch()
+        gt.addLayout(tts_row)
+
+        tts_player_row = QHBoxLayout()
+        tts_player_row.setSpacing(8)
+        self.tts_play_btn = QPushButton("▶ Play")
+        self.tts_play_btn.setProperty("class", "secondary")
+        self.tts_play_btn.setFixedWidth(80)
+        self.tts_play_btn.setEnabled(False)
+        self.tts_play_btn.clicked.connect(self._play_tts)
+        tts_player_row.addWidget(self.tts_play_btn)
+        self.tts_stop_btn = QPushButton("■ Stop")
+        self.tts_stop_btn.setProperty("class", "secondary")
+        self.tts_stop_btn.setFixedWidth(80)
+        self.tts_stop_btn.setEnabled(False)
+        self.tts_stop_btn.clicked.connect(self._stop_tts)
+        tts_player_row.addWidget(self.tts_stop_btn)
+        self.tts_save_btn = QPushButton("Save Audio As...")
+        self.tts_save_btn.setProperty("class", "secondary")
+        self.tts_save_btn.setFixedWidth(130)
+        self.tts_save_btn.setEnabled(False)
+        self.tts_save_btn.clicked.connect(self._save_tts)
+        tts_player_row.addWidget(self.tts_save_btn)
+        tts_player_row.addStretch()
+        self.tts_status = QLabel("")
+        self.tts_status.setStyleSheet("color: #8B95A1; font-size: 11px; background: transparent;")
+        tts_player_row.addWidget(self.tts_status)
+        gt.addLayout(tts_player_row)
+
+        self._tts_path = None
+        self._audio_output = QAudioOutput()
+        self._audio_output.setVolume(1.0)
+        self._player = QMediaPlayer()
+        self._player.setAudioOutput(self._audio_output)
+
+        main.addWidget(grp_tts)
+
     def set_topic(self, topic):
         self._topic_data = topic
         self.title_label.setText(topic.get("title", "-"))
@@ -249,6 +332,8 @@ class TabScript(QWidget):
         self._worker = Worker(
             self._topic_data.get("title", ""), self._topic_data.get("summary", ""),
             self._topic_data.get("reason", ""), self.style_combo.currentText(), custom,
+            self._topic_data.get("video_mode", "shorts"),
+            self._topic_data.get("chapters", []),
         )
         self._worker.finished.connect(self._on_done)
         self._worker.error.connect(self._on_err)
@@ -285,12 +370,23 @@ class TabScript(QWidget):
         seconds = total_sec % 60
         self.duration_label.setText(f"{minutes}:{seconds:02d}")
 
-        if n > 3000:
-            self.char_label.setStyleSheet(style_mono(12, 700) + "color: #E8A33D;")
-        elif n > 2000:
-            self.char_label.setStyleSheet(style_mono(12, 500) + "color: #4FBF8B;")
+        video_mode = self._topic_data.get("video_mode", "shorts")
+        if video_mode == "long":
+            self.target_label.setText("Target: 8-15+ min")
+            if n > 10000:
+                self.char_label.setStyleSheet(style_mono(12, 700) + "color: #E8A33D;")
+            elif n > 5000:
+                self.char_label.setStyleSheet(style_mono(12, 500) + "color: #4FBF8B;")
+            else:
+                self.char_label.setStyleSheet(style_mono(12, 500) + "color: #8B95A1;")
         else:
-            self.char_label.setStyleSheet(style_mono(12, 500) + "color: #8B95A1;")
+            self.target_label.setText("Target: 60s")
+            if n > 3000:
+                self.char_label.setStyleSheet(style_mono(12, 700) + "color: #E8A33D;")
+            elif n > 2000:
+                self.char_label.setStyleSheet(style_mono(12, 500) + "color: #4FBF8B;")
+            else:
+                self.char_label.setStyleSheet(style_mono(12, 500) + "color: #8B95A1;")
 
     def _copy(self):
         t = self.script_edit.toPlainText()
@@ -326,20 +422,30 @@ class TabScript(QWidget):
         self._tr_spinner.show()
         self.lang_label.setText("Detecting...")
 
-        self._detect_worker = QThread()
-        def do_detect():
-            lang, prov, err = detect_language(text)
-            self._detect_worker.finished.emit()
-        self._detect_worker.finished.connect(lambda: self._on_detect_done(text))
+        class DetectWorker(QThread):
+            finished = pyqtSignal(str, str)
+            error = pyqtSignal(str)
+            def __init__(self, t):
+                super().__init__()
+                self.t = t
+            def run(self):
+                try:
+                    lang, prov, err = detect_language(self.t)
+                    if err:
+                        self.error.emit(err)
+                    else:
+                        self.finished.emit(lang, prov or "N/A")
+                except Exception as e:
+                    self.error.emit(str(e))
+
+        self._detect_worker = DetectWorker(text)
+        self._detect_worker.finished.connect(self._on_detect_done)
+        self._detect_worker.error.connect(self._on_detect_error)
         self._detect_worker.start()
 
-    def _on_detect_done(self, text):
-        lang, prov, err = detect_language(text)
+    def _on_detect_done(self, lang, provider):
         self.detect_btn.setEnabled(True)
         self._tr_spinner.hide()
-        if err:
-            self.lang_label.setText(f"Error: {err}")
-            return
         lang_name = dict(TARGET_LANGS).get(lang, lang)
         self.lang_label.setText(f"Detected: {lang_name}")
 
@@ -347,6 +453,11 @@ class TabScript(QWidget):
             if self.lang_combo.itemData(i) == lang:
                 self.lang_combo.setCurrentIndex(i)
                 break
+
+    def _on_detect_error(self, msg):
+        self.detect_btn.setEnabled(True)
+        self._tr_spinner.hide()
+        self.lang_label.setText(f"Error: {msg}")
 
     def _translate(self):
         text = self.script_edit.toPlainText()
@@ -375,6 +486,66 @@ class TabScript(QWidget):
         self.translate_btn.setText("Translate")
         self._tr_spinner.hide()
         QMessageBox.critical(self, "Translation Error", msg)
+
+    def _load_voices(self):
+        from core.tts_engine import get_all_voices
+        voices = get_all_voices()
+        self.tts_voice_combo.clear()
+        for voice_id, label in voices:
+            self.tts_voice_combo.addItem(label, voice_id)
+
+    def _generate_tts(self):
+        text = self.script_edit.toPlainText()
+        if not text.strip():
+            QMessageBox.warning(self, "Peringatan", "Tidak ada naskah untuk dijadikan voice over.")
+            return
+        voice_id = self.tts_voice_combo.currentData()
+        if not voice_id:
+            return
+
+        self.tts_btn.setEnabled(False)
+        self.tts_btn.setText("Generating...")
+        self._tts_spinner.show()
+        self.tts_status.setText("Generating voice over...")
+
+        self._tts_worker = TTSWorker(text, voice_id)
+        self._tts_worker.finished.connect(self._on_tts_done)
+        self._tts_worker.error.connect(self._on_tts_err)
+        self._tts_worker.start()
+
+    def _on_tts_done(self, path):
+        self.tts_btn.setEnabled(True)
+        self.tts_btn.setText("Generate Voice Over")
+        self._tts_spinner.hide()
+        self._tts_path = path
+        self.tts_play_btn.setEnabled(True)
+        self.tts_stop_btn.setEnabled(True)
+        self.tts_save_btn.setEnabled(True)
+        self.tts_status.setText("✓ Voice over generated")
+
+    def _on_tts_err(self, msg):
+        self.tts_btn.setEnabled(True)
+        self.tts_btn.setText("Generate Voice Over")
+        self._tts_spinner.hide()
+        self.tts_status.setText(f"Error: {msg}")
+
+    def _play_tts(self):
+        if not self._tts_path:
+            return
+        self._player.setSource(QUrl.fromLocalFile(self._tts_path))
+        self._player.play()
+
+    def _stop_tts(self):
+        self._player.stop()
+
+    def _save_tts(self):
+        if not self._tts_path:
+            return
+        path, _ = QFileDialog.getSaveFileName(self, "Simpan Audio", "voice_over.mp3", "Audio (*.mp3)")
+        if path:
+            import shutil
+            shutil.copy2(self._tts_path, path)
+            self.tts_status.setText(f"✓ Audio saved to {path}")
 
     def _next(self):
         w = self.parent()

@@ -23,7 +23,7 @@
 |-------|-----------|
 | 🎯 **Riset Topik AI** | Generate 5-10 topik viral dengan skor S/A/B/C |
 | ✍️ **Script Generator** | Naskah voice-over 60-90 detik, 5 gaya penulisan |
-| 🎬 **Footage Finder** | Cari video dari Pexels, Pixabay, X/Twitter |
+| 🎬 **Footage Finder** | Cari video dari Pexels, Pixabay, X/Twitter (API resmi) |
 | 🔍 **SEO Engine** | Judul, deskripsi, keywords, hashtags otomatis |
 | 🌐 **Multi-Bahasa** | Auto-detect & translate ke 14 bahasa |
 | 📊 **Competitor Analysis** | Analisis kompetitor YouTube |
@@ -31,6 +31,14 @@
 | ⏱️ **Script Timer** | Estimasi durasi voice-over |
 | 💾 **Session Save** | Simpan & load pekerjaan |
 | 🎨 **Dark/Light Mode** | Toggle tema sesuai selera |
+| 🎭 **Niche Templates** | Custom niche untuk riset topik |
+| 🎙️ **Voice Over TTS** | Generate audio dari naskah (edge-tts) |
+| 📋 **Batch Mode** | Generate banyak topik & script sekaligus |
+| 📝 **SRT Subtitle** | Export subtitle dari timeline |
+| 🎬 **EDL Export** | Export timeline untuk video editor |
+| 🔑 **Secure Keys** | API key tersimpan di OS vault (keyring) |
+| 🔌 **Test Connection** | Test API key sebelum digunakan |
+| 📦 **Build to EXE** | PyInstaller script untuk Windows installer |
 
 ---
 
@@ -212,6 +220,7 @@ python main.py
 | `Ctrl+H` | Buka History |
 | `Ctrl+T` | Trending Topics |
 | `Ctrl+M` | Competitor Analysis |
+| `Ctrl+B` | Batch Mode |
 | `Ctrl+,` | Settings |
 
 ---
@@ -222,9 +231,13 @@ python main.py
 |----------|-----------|
 | **UI Framework** | PyQt6 |
 | **AI Providers** | OpenRouter, Groq, Gemini, OpenAI, DeepSeek, Qwen |
-| **Video Source** | Pexels, Pixabay, X/Twitter |
+| **Video Source** | Pexels API, Pixabay API, X/Twitter |
 | **Database** | SQLite |
 | **Video Tool** | yt-dlp |
+| **TTS Engine** | edge-tts (gratis, tanpa API key) |
+| **Credential Vault** | keyring (OS native) |
+| **Build Tool** | PyInstaller |
+| **Testing** | pytest |
 
 ---
 

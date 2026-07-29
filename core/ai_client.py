@@ -1,6 +1,6 @@
 import time
 import requests
-from core.db import get_setting
+from core.secure_store import secure_get
 
 TIMEOUT = 30
 MAX_RETRIES = 2
@@ -55,14 +55,14 @@ PROVIDERS = {
 
 def has_api_key() -> bool:
     for pk in PROVIDERS:
-        key = get_setting(PROVIDERS[pk]["key_setting"])
+        key = secure_get(PROVIDERS[pk]["key_setting"])
         if key and key.strip():
             return True
     return False
 
 
 def _get_provider_order() -> list[str]:
-    default = get_setting("default_provider") or "openrouter"
+    default = secure_get("default_provider") or "openrouter"
     all_providers = list(PROVIDERS.keys())
     if default in all_providers:
         all_providers.remove(default)
@@ -77,12 +77,12 @@ def _call_api(
     max_tokens: int = 4096,
 ) -> tuple[dict | None, str | None]:
     provider = PROVIDERS[provider_key]
-    api_key = get_setting(provider["key_setting"])
+    api_key = secure_get(provider["key_setting"])
 
     if not api_key:
         return None, f"API key {provider['name']} belum diisi"
 
-    model = get_setting(provider["model_setting"]) or provider["default_model"]
+    model = secure_get(provider["model_setting"]) or provider["default_model"]
 
     if provider.get("native_format"):
         return _call_gemini(provider, api_key, model, messages, temperature, max_tokens)
@@ -123,6 +123,62 @@ def _call_api(
             return None, f"{provider['name']}: {e}"
 
     return None, f"{provider['name']}: Semua retry gagal"
+
+
+def fetch_models(provider_key: str) -> tuple[list[str] | None, str | None]:
+    provider = PROVIDERS[provider_key]
+    api_key = secure_get(provider["key_setting"])
+    if not api_key:
+        return None, f"API key {provider['name']} belum diisi"
+
+    if provider_key == "gemini":
+        try:
+            resp = requests.get(
+                f"https://generativelanguage.googleapis.com/v1beta/models?key={api_key}",
+                timeout=TIMEOUT,
+            )
+            resp.raise_for_status()
+            data = resp.json()
+            models = [m["name"].split("/")[-1] for m in data.get("models", []) if m.get("name")]
+            return sorted(models), None
+        except Exception as e:
+            return None, f"Gemini: {e}"
+
+    if provider_key == "openrouter":
+        try:
+            resp = requests.get(
+                "https://openrouter.ai/api/v1/models",
+                headers={"Authorization": f"Bearer {api_key}"},
+                timeout=TIMEOUT,
+            )
+            resp.raise_for_status()
+            data = resp.json()
+            models = [m["id"] for m in data.get("data", []) if m.get("id")]
+            return sorted(models), None
+        except Exception as e:
+            return None, f"OpenRouter: {e}"
+
+    for base_url, path in [
+        ("https://api.groq.com/openai", "/v1/models"),
+        ("https://api.openai.com/v1", "/models"),
+        ("https://api.deepseek.com", "/v1/models"),
+        ("https://dashscope.aliyuncs.com/compatible-mode/v1", "/models"),
+    ]:
+        if provider_key in ("groq", "openai", "deepseek", "qwen"):
+            try:
+                resp = requests.get(
+                    base_url + path,
+                    headers={"Authorization": f"Bearer {api_key}"},
+                    timeout=TIMEOUT,
+                )
+                resp.raise_for_status()
+                data = resp.json()
+                models = [m["id"] for m in data.get("data", []) if m.get("id")]
+                return sorted(models), None
+            except Exception as e:
+                return None, f"{provider['name']}: {e}"
+
+    return None, f"{provider['name']}: Tidak support fetch models"
 
 
 def _call_gemini(

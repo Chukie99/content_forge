@@ -41,6 +41,38 @@ FOOTAGE_TYPE_MAP = {
     "real footage": "📹 Real",
 }
 
+LONG_FORM_SYSTEM_PROMPT = """You are a video editor assistant for LONG-FORM YouTube videos (8-15+ minutes).
+Your job is to create a FOOTAGE TIMELINE grouped by CHAPTERS.
+
+The script will have [CHAPTER X: Title] markers. Create segments for each chapter.
+
+RULES:
+- Group segments by chapter
+- Each chapter should have 3-6 segments
+- Each segment should be 15-45 seconds of voice-over
+- Footage suggestions should be SPECIFIC and VISUAL
+- Keywords should be in ENGLISH for better stock footage search
+- Estimate total chapter duration
+
+Output ONLY a JSON array. Nothing else.
+
+Example:
+[
+  {
+    "chapter": "Hook & Intro",
+    "chapter_index": 0,
+    "segment": "Opening hook sentences",
+    "duration_sec": 15,
+    "footage_description": "What to show on screen",
+    "keywords_en": ["dramatic opening", "attention grabber"],
+    "keywords_id": ["pembukaan dramatis"],
+    "footage_type": "stock footage"
+  }
+]
+
+footage_type must be one of: "stock footage", "b-roll", "text overlay", "animation", "screenshot", "real footage"
+"""
+
 
 def _parse_timeline(raw: str) -> list[dict]:
     cleaned = raw.strip()
@@ -73,6 +105,8 @@ def _parse_timeline(raw: str) -> list[dict]:
         item.setdefault("keywords_en", [])
         item.setdefault("keywords_id", [])
         item.setdefault("footage_type", "stock footage")
+        item.setdefault("chapter", "")
+        item.setdefault("chapter_index", 0)
 
         if not isinstance(item["keywords_en"], list):
             item["keywords_en"] = []
@@ -86,17 +120,26 @@ def _parse_timeline(raw: str) -> list[dict]:
     return valid
 
 
-def generate_timeline(script_text: str) -> tuple[list[dict], str | None, str | None]:
+def generate_timeline(script_text: str, video_mode: str = "shorts") -> tuple[list[dict], str | None, str | None]:
     if not script_text.strip():
         return [], None, "Naskah kosong"
 
-    user_prompt = (
-        f"Create a footage timeline for this video script:\n\n"
-        f"{script_text[:3000]}\n\n"
-        f"Split into 4-6 segments with footage suggestions for each."
-    )
+    if video_mode == "long":
+        system = LONG_FORM_SYSTEM_PROMPT
+        user_prompt = (
+            f"Create a footage timeline for this LONG-FORM YouTube script:\n\n"
+            f"{script_text[:6000]}\n\n"
+            f"Group segments by chapter. 3-6 segments per chapter."
+        )
+    else:
+        system = SYSTEM_PROMPT
+        user_prompt = (
+            f"Create a footage timeline for this video script:\n\n"
+            f"{script_text[:3000]}\n\n"
+            f"Split into 4-6 segments with footage suggestions for each."
+        )
 
-    raw, provider, error = chat_completion(SYSTEM_PROMPT, user_prompt, temperature=0.4)
+    raw, provider, error = chat_completion(system, user_prompt, temperature=0.4)
 
     if raw is None:
         return [], provider, error
@@ -105,7 +148,7 @@ def generate_timeline(script_text: str) -> tuple[list[dict], str | None, str | N
 
     if not timeline:
         retry_prompt = user_prompt + "\n\nPENTING: HANYA balas JSON array [{...}]. Tanpa penjelasan."
-        raw, provider, error = chat_completion(SYSTEM_PROMPT, retry_prompt, temperature=0.4)
+        raw, provider, error = chat_completion(system, retry_prompt, temperature=0.4)
         if raw:
             timeline = _parse_timeline(raw)
 

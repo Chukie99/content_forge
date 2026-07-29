@@ -129,6 +129,10 @@ def scrape_youtube(query: str, max_results: int = 10) -> list[dict]:
 
 
 def scrape_tiktok(query: str, max_results: int = 10) -> list[dict]:
+    from core.secure_store import secure_get
+    if secure_get("scraping_tiktok_enabled") != "1":
+        return [{"error": "TikTok scraping dinonaktifkan. Aktifkan di Settings untuk menggunakannya.", "platform": "TikTok"}]
+
     selectors_config = _load_selectors().get("tiktok", {})
     base_url = selectors_config.get("base_url", "https://www.tiktok.com")
     search_url = selectors_config.get("search_url", "").replace("{query}", quote_plus(query))
@@ -137,7 +141,7 @@ def scrape_tiktok(query: str, max_results: int = 10) -> list[dict]:
     try:
         from playwright.sync_api import sync_playwright
     except ImportError:
-        return [{"error": "Playwright tidak terinstall. Jalankan: pip install playwright && playwright install chromium"}]
+        return [{"error": "Playwright tidak terinstall. Jalankan: pip install playwright && playwright install chromium", "platform": "TikTok"}]
 
     results = []
     try:
@@ -148,7 +152,12 @@ def scrape_tiktok(query: str, max_results: int = 10) -> list[dict]:
                 viewport={"width": 1280, "height": 720},
             )
             page = context.new_page()
-            page.goto(search_url, timeout=REQUEST_TIMEOUT * 1000)
+            try:
+                page.goto(search_url, timeout=REQUEST_TIMEOUT * 1000)
+            except Exception as e:
+                browser.close()
+                return [{"error": f"TikTok: Gagal memuat halaman ({e}). Fitur ini bergantung pada struktur website pihak ketiga dan bisa gagal sewaktu-waktu.", "platform": "TikTok"}]
+
             _random_delay()
             page.wait_for_timeout(3000)
 
@@ -186,12 +195,19 @@ def scrape_tiktok(query: str, max_results: int = 10) -> list[dict]:
             browser.close()
 
     except Exception as e:
-        return [{"error": f"TikTok scraping gagal: {str(e)}", "platform": "TikTok"}]
+        return [{"error": f"TikTok scraping gagal: {str(e)}. Fitur ini bergantung pada struktur website pihak ketiga dan bisa gagal sewaktu-waktu.", "platform": "TikTok"}]
+
+    if not results:
+        return [{"error": "TikTok: Tidak ditemukan hasil. Struktur website mungkin berubah. Coba lagi nanti.", "platform": "TikTok"}]
 
     return results
 
 
 def scrape_instagram(query: str, max_results: int = 10) -> list[dict]:
+    from core.secure_store import secure_get
+    if secure_get("scraping_instagram_enabled") != "1":
+        return [{"error": "Instagram scraping dinonaktifkan. Aktifkan di Settings untuk menggunakannya.", "platform": "Instagram"}]
+
     selectors_config = _load_selectors().get("instagram", {})
     base_url = selectors_config.get("base_url", "https://www.instagram.com")
     hashtag = quote_plus(query.lstrip("#").replace(" ", ""))
@@ -201,7 +217,7 @@ def scrape_instagram(query: str, max_results: int = 10) -> list[dict]:
     try:
         from playwright.sync_api import sync_playwright
     except ImportError:
-        return [{"error": "Playwright tidak terinstall. Jalankan: pip install playwright && playwright install chromium"}]
+        return [{"error": "Playwright tidak terinstall. Jalankan: pip install playwright && playwright install chromium", "platform": "Instagram"}]
 
     results = []
     try:
@@ -212,7 +228,12 @@ def scrape_instagram(query: str, max_results: int = 10) -> list[dict]:
                 viewport={"width": 1280, "height": 720},
             )
             page = context.new_page()
-            page.goto(search_url, timeout=REQUEST_TIMEOUT * 1000)
+            try:
+                page.goto(search_url, timeout=REQUEST_TIMEOUT * 1000)
+            except Exception as e:
+                browser.close()
+                return [{"error": f"Instagram: Gagal memuat halaman ({e}). Fitur ini bergantung pada struktur website pihak ketiga dan bisa gagal sewaktu-waktu.", "platform": "Instagram"}]
+
             _random_delay()
             page.wait_for_timeout(3000)
 
@@ -246,42 +267,128 @@ def scrape_instagram(query: str, max_results: int = 10) -> list[dict]:
             browser.close()
 
     except Exception as e:
-        return [{"error": f"Instagram scraping gagal: {str(e)}", "platform": "Instagram"}]
+        return [{"error": f"Instagram scraping gagal: {str(e)}. Fitur ini bergantung pada struktur website pihak ketiga dan bisa gagal sewaktu-waktu.", "platform": "Instagram"}]
+
+    if not results:
+        return [{"error": "Instagram: Tidak ditemukan hasil. Struktur website mungkin berubah. Coba lagi nanti.", "platform": "Instagram"}]
 
     return results
 
 
-SCRAPERS = {
-    "YouTube": scrape_youtube,
-    "TikTok": scrape_tiktok,
-    "Instagram": scrape_instagram,
-}
-
-
 def scrape_pexels(query: str, max_results: int = 10) -> list[dict]:
-    url = f"https://www.pexels.com/search/videos/{quote_plus(query)}/"
-    return [{
-        "platform": "Pexels",
-        "title": f"Pexels: {query}",
-        "url": url,
-        "channel": "Pexels (Free Stock Videos)",
-        "thumbnail": "",
-        "views": None,
-        "duration": "",
-    }]
+    from core.secure_store import secure_get
+    api_key = secure_get("pexels_api_key")
+    if not api_key or not api_key.strip():
+        return [{"error": "Pexels API key belum diisi. Buka File \u2192 Settings untuk mengatur API key.", "platform": "Pexels"}]
+
+    try:
+        resp = requests.get(
+            "https://api.pexels.com/videos/search",
+            headers={"Authorization": api_key.strip()},
+            params={"query": query, "per_page": max_results},
+            timeout=REQUEST_TIMEOUT,
+        )
+        if resp.status_code == 401:
+            return [{"error": "Pexels API key tidak valid. Periksa di Settings.", "platform": "Pexels"}]
+        if resp.status_code == 429:
+            return [{"error": "Pexels API rate limit terlampaui. Coba lagi nanti.", "platform": "Pexels"}]
+        resp.raise_for_status()
+        data = resp.json()
+        results = []
+        for video in data.get("videos", []):
+            video_files = video.get("video_files", [])
+            direct_url = ""
+            for vf in video_files:
+                if vf.get("file_type", "").startswith("video/mp4") and vf.get("quality") == "hd":
+                    direct_url = vf.get("link", "")
+                    break
+            if not direct_url and video_files:
+                direct_url = video_files[0].get("link", "")
+
+            duration = video.get("duration", 0)
+            mins = int(duration) // 60
+            secs = int(duration) % 60
+            duration_str = f"{mins}:{secs:02d}" if mins > 0 else f"{secs}s"
+
+            tags = video.get("tags", [])
+
+            results.append({
+                "platform": "Pexels",
+                "title": f"{query} \u2014 Pexels Video",
+                "url": video.get("url", ""),
+                "channel": "Pexels (Free Stock Videos)",
+                "thumbnail": video.get("image", ""),
+                "views": None,
+                "duration": duration_str,
+                "direct_video_url": direct_url,
+                "video_id": video.get("id"),
+                "tags": tags,
+                "downloadable": bool(direct_url),
+            })
+        return results
+    except requests.Timeout:
+        return [{"error": "Pexels API timeout. Coba lagi.", "platform": "Pexels"}]
+    except requests.ConnectionError:
+        return [{"error": "Koneksi ke Pexels API gagal.", "platform": "Pexels"}]
+    except requests.HTTPError as e:
+        return [{"error": f"Pexels API error: {e}", "platform": "Pexels"}]
+    except Exception as e:
+        return [{"error": f"Unexpected error: {e}", "platform": "Pexels"}]
 
 
 def scrape_pixabay(query: str, max_results: int = 10) -> list[dict]:
-    url = f"https://pixabay.com/videos/search/{quote_plus(query)}/"
-    return [{
-        "platform": "Pixabay",
-        "title": f"Pixabay: {query}",
-        "url": url,
-        "channel": "Pixabay (Free Stock Videos)",
-        "thumbnail": "",
-        "views": None,
-        "duration": "",
-    }]
+    from core.secure_store import secure_get
+    api_key = secure_get("pixabay_api_key")
+    if not api_key or not api_key.strip():
+        return [{"error": "Pixabay API key belum diisi. Buka File \u2192 Settings untuk mengatur API key.", "platform": "Pixabay"}]
+
+    try:
+        resp = requests.get(
+            "https://pixabay.com/api/videos/",
+            params={"key": api_key.strip(), "q": query, "per_page": max_results},
+            timeout=REQUEST_TIMEOUT,
+        )
+        if resp.status_code == 400:
+            return [{"error": "Pixabay API key tidak valid. Periksa di Settings.", "platform": "Pixabay"}]
+        resp.raise_for_status()
+        data = resp.json()
+        results = []
+        for hit in data.get("hits", []):
+            videos = hit.get("videos", {})
+            direct_url = ""
+            for quality in ("large", "medium", "small", "tiny"):
+                vid = videos.get(quality, {})
+                if vid.get("url"):
+                    direct_url = vid["url"]
+                    break
+
+            duration = hit.get("duration", 0)
+            mins = int(duration) // 60
+            secs = int(duration) % 60
+            duration_str = f"{mins}:{secs:02d}" if mins > 0 else f"{secs}s"
+
+            results.append({
+                "platform": "Pixabay",
+                "title": hit.get("tags", query),
+                "url": hit.get("pageURL", ""),
+                "channel": "Pixabay (Free Stock Videos)",
+                "thumbnail": hit.get("userImageURL", ""),
+                "views": hit.get("views"),
+                "duration": duration_str,
+                "direct_video_url": direct_url,
+                "video_id": hit.get("id"),
+                "tags": hit.get("tags", "").split(", ") if isinstance(hit.get("tags"), str) else hit.get("tags", []),
+                "downloadable": bool(direct_url),
+            })
+        return results
+    except requests.Timeout:
+        return [{"error": "Pixabay API timeout. Coba lagi.", "platform": "Pixabay"}]
+    except requests.ConnectionError:
+        return [{"error": "Koneksi ke Pixabay API gagal.", "platform": "Pixabay"}]
+    except requests.HTTPError as e:
+        return [{"error": f"Pixabay API error: {e}", "platform": "Pixabay"}]
+    except Exception as e:
+        return [{"error": f"Unexpected error: {e}", "platform": "Pixabay"}]
 
 
 def scrape_x(query: str, max_results: int = 10) -> list[dict]:

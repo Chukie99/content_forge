@@ -1,3 +1,5 @@
+import json
+import sqlite3
 import sys
 from pathlib import Path
 from PyQt6.QtWidgets import (
@@ -25,6 +27,7 @@ from ui.tab_seo import TabSeo
 from ui.tab_history import TabHistory
 from ui.tab_trending import TabTrending
 from ui.tab_competitor import TabCompetitor
+from ui.tab_batch import TabBatch
 
 THEME_PATH = Path(__file__).parent / "style" / "theme.qss"
 THEME_LIGHT_PATH = Path(__file__).parent / "style" / "theme_light.qss"
@@ -39,6 +42,8 @@ class MainWindow(QMainWindow):
         self.setMinimumSize(960, 640)
         self._app = QApplication.instance()
         self._init_ui()
+        self.raise_()
+        self.activateWindow()
 
     def _init_ui(self):
         self._create_menu_bar()
@@ -74,15 +79,19 @@ class MainWindow(QMainWindow):
         competitor_action.setShortcut("Ctrl+M")
         competitor_action.triggered.connect(lambda: self._switch_tab(6))
 
+        batch_action = view_menu.addAction("&Batch Mode")
+        batch_action.setShortcut("Ctrl+B")
+        batch_action.triggered.connect(lambda: self._switch_tab(7))
+
     def _create_central(self):
         central = QWidget()
         self.setCentralWidget(central)
         layout = QVBoxLayout(central)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(0)
+        layout.setContentsMargins(10, 10, 10, 10)
+        layout.setSpacing(15)
 
+        # ── Baris 1: Header ──
         header = QFrame()
-        header.setFixedHeight(42)
         header.setStyleSheet("""
             QFrame {
                 background: #1C2128;
@@ -90,20 +99,32 @@ class MainWindow(QMainWindow):
             }
         """)
         header_layout = QHBoxLayout(header)
-        header_layout.setContentsMargins(12, 0, 12, 0)
+        header_layout.setContentsMargins(12, 6, 12, 6)
         header_layout.setSpacing(0)
 
         logo = QLabel("◆ ContentForge")
         logo.setStyleSheet("color: #E8A33D; font-size: 13px; font-weight: 700; background: transparent; border: none;")
         header_layout.addWidget(logo)
-
-        header_layout.addSpacing(16)
-
-        self.stepper = PipelineStepper()
-        header_layout.addWidget(self.stepper, 1)
-
         layout.addWidget(header)
 
+        # ── Baris 2: Pipeline Stepper ──
+        stepper_container = QFrame()
+        stepper_container.setStyleSheet("""
+            QFrame {
+                background: #1C2128;
+                border-bottom: 1px solid #2A3138;
+            }
+        """)
+        stepper_container.setMinimumHeight(80)
+        stepper_layout = QHBoxLayout(stepper_container)
+        stepper_layout.setContentsMargins(12, 8, 12, 10)
+        stepper_layout.setSpacing(0)
+
+        self.stepper = PipelineStepper()
+        stepper_layout.addWidget(self.stepper, 1)
+        layout.addWidget(stepper_container)
+
+        # ── Baris 3: QStackedWidget ──
         self.stack = QStackedWidget()
 
         self.tab_topic = TabTopic()
@@ -127,20 +148,10 @@ class MainWindow(QMainWindow):
         self.tab_competitor = TabCompetitor()
         self.stack.addWidget(self.tab_competitor)
 
+        self.tab_batch = TabBatch()
+        self.stack.addWidget(self.tab_batch)
+
         layout.addWidget(self.stack, 1)
-
-        self.stepper.mousePressEvent = self._on_stepper_click
-
-    def _on_stepper_click(self, event):
-        pos = event.position()
-        w = self.stepper.width()
-        count = 4
-        spacing = (w - 40) // (count - 1) if count > 1 else 0
-        for i in range(count):
-            x = 20 + i * spacing
-            if abs(pos.x() - (x + 14)) < 20:
-                self._switch_tab(i)
-                break
 
     def _switch_tab(self, index):
         self.stepper.set_active(index)
@@ -178,6 +189,7 @@ class MainWindow(QMainWindow):
         self.tab_topic.topic_selected.connect(self._on_topic_selected)
         self.provider_changed.connect(self._on_provider_changed)
         self.tab_history.session_loaded.connect(self._on_session_loaded)
+        self.stepper.step_clicked.connect(self._switch_tab)
         self.stepper.set_active(0)
         self.stack.setCurrentIndex(0)
         self._current_session_id = None
@@ -189,13 +201,16 @@ class MainWindow(QMainWindow):
     def _on_tab_changed(self, index):
         if index == 2:
             script_text = self.tab_script.script_edit.toPlainText()
-            self.tab_video.set_script_text(script_text)
+            video_mode = self.tab_script._topic_data.get("video_mode", "shorts")
+            self.tab_video.set_script_text(script_text, video_mode)
             if script_text.strip() and not self.tab_video.keyword_input.text().strip():
                 self.tab_video._auto_generate_keywords()
         elif index == 3:
             script_text = self.tab_script.script_edit.toPlainText()
             topic = self.tab_script._topic_data
             self.tab_seo.set_data(topic, script_text)
+            timeline = getattr(self.tab_video, "_timeline_data", [])
+            self.tab_seo.set_timeline(timeline)
         elif index == 6:
             topic = self.tab_script._topic_data
             if topic and topic.get("title"):
@@ -214,7 +229,7 @@ class MainWindow(QMainWindow):
         if session.get("script_id"):
             from core.db import get_connection
             conn = get_connection()
-            conn.row_factory = __import__("sqlite3").Row
+            conn.row_factory = sqlite3.Row
             cursor = conn.cursor()
             cursor.execute("SELECT content FROM scripts WHERE id = ?", (session["script_id"],))
             row = cursor.fetchone()
@@ -232,7 +247,6 @@ class MainWindow(QMainWindow):
         script = self.tab_script.script_edit.toPlainText()
         topic_id = topic.get("id") if topic else None
 
-        import json
         from core.db import get_connection
         script_id = None
         if topic_id and script:
@@ -283,8 +297,8 @@ class MainWindow(QMainWindow):
             self._apply_theme()
 
     def _apply_theme(self):
-        from core.db import get_setting
-        theme = get_setting("theme") or "dark"
+        from core.secure_store import secure_get
+        theme = secure_get("theme") or "dark"
         if theme == "light" and THEME_LIGHT_PATH.exists():
             self._app.setStyleSheet(THEME_LIGHT_PATH.read_text(encoding="utf-8"))
         else:
@@ -297,17 +311,28 @@ class MainWindow(QMainWindow):
 
 def main():
     init_db()
+    from core.secure_store import migrate_keys_to_keyring
+    migrated = migrate_keys_to_keyring()
+    if migrated:
+        print(f"Migrated {migrated} API keys to OS credential vault.")
     app = QApplication(sys.argv)
     app.setStyle("Fusion")
     load_fonts()
-    from core.db import get_setting
-    theme = get_setting("theme") or "dark"
+    from core.secure_store import secure_get
+    theme = secure_get("theme") or "dark"
     if theme == "light" and THEME_LIGHT_PATH.exists():
         app.setStyleSheet(THEME_LIGHT_PATH.read_text(encoding="utf-8"))
     elif THEME_PATH.exists():
         app.setStyleSheet(THEME_PATH.read_text(encoding="utf-8"))
     window = MainWindow()
+    screen = app.primaryScreen()
+    if screen:
+        geo = screen.availableGeometry()
+        window.resize(min(1200, geo.width() - 100), min(800, geo.height() - 100))
+        window.move(geo.center() - window.rect().center())
     window.show()
+    window.raise_()
+    window.activateWindow()
     sys.exit(app.exec())
 
 
