@@ -24,13 +24,13 @@ AVAILABLE_VOICES = {
     "vi-VN-NamMinhNeural": ("Vietnamese - NamMinh (Male)", "vi"),
 }
 
-XTTS_VOICE_ID = "xtts-clone"
-XTTS_DISPLAY_NAME = "XTTS v2 - Clone Suara Lo"
+CHATTERBOX_VOICE_ID = "chatterbox-clone"
+CHATTERBOX_DISPLAY_NAME = "ChatterBox - Clone Suara Lo"
 
 
-def is_xtts_available() -> bool:
+def is_chatterbox_available() -> bool:
     try:
-        from TTS.api import TTS as _TTS
+        from chatterbox.tts import ChatterboxTTS
         return True
     except ImportError:
         return False
@@ -46,8 +46,8 @@ def get_voices_for_lang(lang_code: str) -> list[tuple[str, str]]:
 
 def get_all_voices() -> list[tuple[str, str]]:
     result = [(vid, label) for vid, (label, _) in AVAILABLE_VOICES.items()]
-    if is_xtts_available():
-        result.append((XTTS_VOICE_ID, XTTS_DISPLAY_NAME))
+    if is_chatterbox_available():
+        result.append((CHATTERBOX_VOICE_ID, CHATTERBOX_DISPLAY_NAME))
     return result
 
 
@@ -67,9 +67,6 @@ def generate_voice_over(
 
     if output_path is None:
         output_path = str(Path(tempfile.gettempdir()) / "contentforge_tts_output.mp3")
-
-    if voice_id == XTTS_VOICE_ID:
-        return None, "XTTS Clone memerlukan voice sample. Klik 'Load Sample' dulu."
 
     try:
         import edge_tts
@@ -101,23 +98,22 @@ def generate_voice_clone(
         output_path = str(Path(tempfile.gettempdir()) / "contentforge_clone_output.wav")
 
     try:
-        from TTS.api import TTS as TTSModel
+        import torch
+        import torchaudio as ta
+        from chatterbox.tts import ChatterboxTTS
 
-        model = TTSModel(model_name="tts_models/multilingual/multi-dataset/xtts_v2")
+        device = "cuda" if torch.cuda.is_available() else "cpu"
+        model = ChatterboxTTS.from_pretrained(device=device)
 
         wav_path = output_path
         if not wav_path.endswith(".wav"):
             wav_path = wav_path.rsplit(".", 1)[0] + ".wav"
 
-        model.tts_to_file(
-            text=text,
-            speaker_wav=sample_path,
-            language=language,
-            file_path=wav_path,
-        )
+        wav = model.generate(text, audio_prompt_path=sample_path)
+        ta.save(wav_path, wav, model.sr)
 
         return wav_path, None
     except ImportError:
-        return None, "TTS (Coqui) tidak terinstall. Jalankan: pip install TTS"
+        return None, "chatterbox-tts tidak terinstall. Jalankan: pip install chatterbox-tts"
     except Exception as e:
-        return None, f"XTTS error: {e}"
+        return None, f"ChatterBox error: {e}"

@@ -74,8 +74,8 @@ class TTSWorker(QThread):
 
     def run(self):
         try:
-            from core.tts_engine import generate_voice_over, generate_voice_clone, XTTS_VOICE_ID
-            if self.voice_id == XTTS_VOICE_ID:
+            from core.tts_engine import generate_voice_over, generate_voice_clone, CHATTERBOX_VOICE_ID
+            if self.voice_id == CHATTERBOX_VOICE_ID:
                 if not self.sample_path:
                     self.error.emit("Pilih file sample suara dulu buat voice cloning.")
                     return
@@ -556,9 +556,9 @@ class TabScript(QWidget):
             self.tts_voice_combo.addItem(label, voice_id)
 
     def _on_voice_changed(self, index):
-        from core.tts_engine import XTTS_VOICE_ID
+        from core.tts_engine import CHATTERBOX_VOICE_ID
         voice_id = self.tts_voice_combo.currentData()
-        self._sample_row.setVisible(voice_id == XTTS_VOICE_ID)
+        self._sample_row.setVisible(voice_id == CHATTERBOX_VOICE_ID)
 
     def _load_voice_sample(self):
         from PyQt6.QtWidgets import QFileDialog
