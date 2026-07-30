@@ -5,8 +5,9 @@ DB_PATH = Path(__file__).parent.parent / "content_forge.db"
 
 
 def get_connection() -> sqlite3.Connection:
-    conn = sqlite3.connect(str(DB_PATH))
+    conn = sqlite3.connect(str(DB_PATH), timeout=10)
     conn.execute("PRAGMA foreign_keys = ON")
+    conn.execute("PRAGMA journal_mode=WAL")
     return conn
 
 
@@ -94,119 +95,134 @@ def init_db() -> None:
 
 def get_setting(key: str) -> str | None:
     conn = get_connection()
-    cursor = conn.cursor()
-    cursor.execute("SELECT value FROM settings WHERE key = ?", (key,))
-    row = cursor.fetchone()
-    conn.close()
-    return row[0] if row else None
+    try:
+        cursor = conn.cursor()
+        cursor.execute("SELECT value FROM settings WHERE key = ?", (key,))
+        row = cursor.fetchone()
+        return row[0] if row else None
+    finally:
+        conn.close()
 
 
 def set_setting(key: str, value: str) -> None:
     conn = get_connection()
-    cursor = conn.cursor()
-    cursor.execute(
-        "INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)",
-        (key, value),
-    )
-    conn.commit()
-    conn.close()
+    try:
+        cursor = conn.cursor()
+        cursor.execute(
+            "INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)",
+            (key, value),
+        )
+        conn.commit()
+    finally:
+        conn.close()
 
 
 def delete_setting(key: str) -> None:
     conn = get_connection()
-    cursor = conn.cursor()
-    cursor.execute("DELETE FROM settings WHERE key = ?", (key,))
-    conn.commit()
-    conn.close()
+    try:
+        cursor = conn.cursor()
+        cursor.execute("DELETE FROM settings WHERE key = ?", (key,))
+        conn.commit()
+    finally:
+        conn.close()
 
 
 def get_recent_topics(limit_days: int = 30) -> list[dict]:
     conn = get_connection()
-    conn.row_factory = sqlite3.Row
-    cursor = conn.cursor()
-    cursor.execute(
-        """
-        SELECT id, title, summary, reason, viral_score, category, language, created_at, is_used,
-               emotion_trigger, angle, viral_reason
-        FROM topics
-        WHERE is_used = 1
-           OR created_at >= datetime('now', ?)
-        ORDER BY created_at DESC
-        """,
-        (f"-{limit_days} days",),
-    )
-    rows = [dict(r) for r in cursor.fetchall()]
-    conn.close()
-    return rows
+    try:
+        conn.row_factory = sqlite3.Row
+        cursor = conn.cursor()
+        cursor.execute(
+            """
+            SELECT id, title, summary, reason, viral_score, category, language, created_at, is_used,
+                   emotion_trigger, angle, viral_reason
+            FROM topics
+            WHERE is_used = 1
+               OR created_at >= datetime('now', ?)
+            ORDER BY created_at DESC
+            """,
+            (f"-{limit_days} days",),
+        )
+        rows = [dict(r) for r in cursor.fetchall()]
+        return rows
+    finally:
+        conn.close()
 
 
 def save_topic(topic: dict) -> int:
     conn = get_connection()
-    cursor = conn.cursor()
-    cursor.execute(
-        """
-        INSERT INTO topics (title, summary, reason, viral_score, category, language, is_used, emotion_trigger, angle, viral_reason)
-        VALUES (:title, :summary, :reason, :viral_score, :category, :language, :is_used, :emotion_trigger, :angle, :viral_reason)
-        """,
-        topic,
-    )
-    conn.commit()
-    topic_id = cursor.lastrowid
-    conn.close()
-    return topic_id
+    try:
+        cursor = conn.cursor()
+        cursor.execute(
+            """
+            INSERT INTO topics (title, summary, reason, viral_score, category, language, is_used, emotion_trigger, angle, viral_reason)
+            VALUES (:title, :summary, :reason, :viral_score, :category, :language, :is_used, :emotion_trigger, :angle, :viral_reason)
+            """,
+            topic,
+        )
+        conn.commit()
+        return cursor.lastrowid
+    finally:
+        conn.close()
 
 
 def mark_topic_used(topic_id: int) -> None:
     conn = get_connection()
-    cursor = conn.cursor()
-    cursor.execute("UPDATE topics SET is_used = 1 WHERE id = ?", (topic_id,))
-    conn.commit()
-    conn.close()
+    try:
+        cursor = conn.cursor()
+        cursor.execute("UPDATE topics SET is_used = 1 WHERE id = ?", (topic_id,))
+        conn.commit()
+    finally:
+        conn.close()
 
 
 def save_script(script: dict) -> int:
     conn = get_connection()
-    cursor = conn.cursor()
-    cursor.execute(
-        """
-        INSERT INTO scripts (topic_id, style, content, char_count, version)
-        VALUES (:topic_id, :style, :content, :char_count, :version)
-        """,
-        script,
-    )
-    conn.commit()
-    script_id = cursor.lastrowid
-    conn.close()
-    return script_id
+    try:
+        cursor = conn.cursor()
+        cursor.execute(
+            """
+            INSERT INTO scripts (topic_id, style, content, char_count, version)
+            VALUES (:topic_id, :style, :content, :char_count, :version)
+            """,
+            script,
+        )
+        conn.commit()
+        return cursor.lastrowid
+    finally:
+        conn.close()
 
 
 def get_script_versions(topic_id: int) -> list[dict]:
     conn = get_connection()
-    conn.row_factory = sqlite3.Row
-    cursor = conn.cursor()
-    cursor.execute(
-        "SELECT * FROM scripts WHERE topic_id = ? ORDER BY version DESC",
-        (topic_id,),
-    )
-    rows = [dict(r) for r in cursor.fetchall()]
-    conn.close()
-    return rows
+    try:
+        conn.row_factory = sqlite3.Row
+        cursor = conn.cursor()
+        cursor.execute(
+            "SELECT * FROM scripts WHERE topic_id = ? ORDER BY version DESC",
+            (topic_id,),
+        )
+        rows = [dict(r) for r in cursor.fetchall()]
+        return rows
+    finally:
+        conn.close()
 
 
 def save_session(session: dict) -> int:
     conn = get_connection()
-    cursor = conn.cursor()
-    cursor.execute(
-        """
-        INSERT INTO sessions (name, topic_id, script_id, seo_json, timeline_json, keywords_json)
-        VALUES (:name, :topic_id, :script_id, :seo_json, :timeline_json, :keywords_json)
-        """,
-        session,
-    )
-    conn.commit()
-    sid = cursor.lastrowid
-    conn.close()
-    return sid
+    try:
+        cursor = conn.cursor()
+        cursor.execute(
+            """
+            INSERT INTO sessions (name, topic_id, script_id, seo_json, timeline_json, keywords_json)
+            VALUES (:name, :topic_id, :script_id, :seo_json, :timeline_json, :keywords_json)
+            """,
+            session,
+        )
+        conn.commit()
+        return cursor.lastrowid
+    finally:
+        conn.close()
 
 
 def update_session(session_id: int, data: dict) -> None:
@@ -232,92 +248,105 @@ def update_session(session_id: int, data: dict) -> None:
 
 def get_sessions(limit: int = 50) -> list[dict]:
     conn = get_connection()
-    conn.row_factory = sqlite3.Row
-    cursor = conn.cursor()
-    cursor.execute(
-        """
-        SELECT s.*, t.title as topic_title
-        FROM sessions s
-        LEFT JOIN topics t ON s.topic_id = t.id
-        ORDER BY s.updated_at DESC
-        LIMIT ?
-        """,
-        (limit,),
-    )
-    rows = [dict(r) for r in cursor.fetchall()]
-    conn.close()
-    return rows
+    try:
+        conn.row_factory = sqlite3.Row
+        cursor = conn.cursor()
+        cursor.execute(
+            """
+            SELECT s.*, t.title as topic_title
+            FROM sessions s
+            LEFT JOIN topics t ON s.topic_id = t.id
+            ORDER BY s.updated_at DESC
+            LIMIT ?
+            """,
+            (limit,),
+        )
+        rows = [dict(r) for r in cursor.fetchall()]
+        return rows
+    finally:
+        conn.close()
 
 
 def get_session(session_id: int) -> dict | None:
     conn = get_connection()
-    conn.row_factory = sqlite3.Row
-    cursor = conn.cursor()
-    cursor.execute("SELECT * FROM sessions WHERE id = ?", (session_id,))
-    row = cursor.fetchone()
-    conn.close()
-    return dict(row) if row else None
+    try:
+        conn.row_factory = sqlite3.Row
+        cursor = conn.cursor()
+        cursor.execute("SELECT * FROM sessions WHERE id = ?", (session_id,))
+        row = cursor.fetchone()
+        return dict(row) if row else None
+    finally:
+        conn.close()
 
 
 def delete_session(session_id: int) -> None:
     conn = get_connection()
-    cursor = conn.cursor()
-    cursor.execute("DELETE FROM sessions WHERE id = ?", (session_id,))
-    conn.commit()
-    conn.close()
+    try:
+        cursor = conn.cursor()
+        cursor.execute("DELETE FROM sessions WHERE id = ?", (session_id,))
+        conn.commit()
+    finally:
+        conn.close()
 
 
 def get_all_topics_with_scripts() -> list[dict]:
     conn = get_connection()
-    conn.row_factory = sqlite3.Row
-    cursor = conn.cursor()
-    cursor.execute(
-        """
-        SELECT t.*, s.content as script_content, s.style as script_style, s.id as script_id
-        FROM topics t
-        LEFT JOIN scripts s ON s.topic_id = t.id
-        ORDER BY t.created_at DESC
-        """
-    )
-    rows = [dict(r) for r in cursor.fetchall()]
-    conn.close()
-    return rows
+    try:
+        conn.row_factory = sqlite3.Row
+        cursor = conn.cursor()
+        cursor.execute(
+            """
+            SELECT t.*, s.content as script_content, s.style as script_style, s.id as script_id
+            FROM topics t
+            LEFT JOIN scripts s ON s.topic_id = t.id
+            ORDER BY t.created_at DESC
+            """
+        )
+        rows = [dict(r) for r in cursor.fetchall()]
+        return rows
+    finally:
+        conn.close()
 
 
 def get_niche_templates() -> list[dict]:
     conn = get_connection()
-    conn.row_factory = sqlite3.Row
-    cursor = conn.cursor()
-    cursor.execute("SELECT * FROM niche_templates ORDER BY is_default DESC, name ASC")
-    rows = [dict(r) for r in cursor.fetchall()]
-    conn.close()
-    return rows
+    try:
+        conn.row_factory = sqlite3.Row
+        cursor = conn.cursor()
+        cursor.execute("SELECT * FROM niche_templates ORDER BY is_default DESC, name ASC")
+        rows = [dict(r) for r in cursor.fetchall()]
+        return rows
+    finally:
+        conn.close()
 
 
 def get_niche_template(template_id: int) -> dict | None:
     conn = get_connection()
-    conn.row_factory = sqlite3.Row
-    cursor = conn.cursor()
-    cursor.execute("SELECT * FROM niche_templates WHERE id = ?", (template_id,))
-    row = cursor.fetchone()
-    conn.close()
-    return dict(row) if row else None
+    try:
+        conn.row_factory = sqlite3.Row
+        cursor = conn.cursor()
+        cursor.execute("SELECT * FROM niche_templates WHERE id = ?", (template_id,))
+        row = cursor.fetchone()
+        return dict(row) if row else None
+    finally:
+        conn.close()
 
 
 def save_niche_template(template: dict) -> int:
     conn = get_connection()
-    cursor = conn.cursor()
-    cursor.execute(
-        """
-        INSERT INTO niche_templates (name, clusters_json, emotion_triggers_json, description, hook_style, is_default)
-        VALUES (:name, :clusters_json, :emotion_triggers_json, :description, :hook_style, :is_default)
-        """,
-        template,
-    )
-    conn.commit()
-    tid = cursor.lastrowid
-    conn.close()
-    return tid
+    try:
+        cursor = conn.cursor()
+        cursor.execute(
+            """
+            INSERT INTO niche_templates (name, clusters_json, emotion_triggers_json, description, hook_style, is_default)
+            VALUES (:name, :clusters_json, :emotion_triggers_json, :description, :hook_style, :is_default)
+            """,
+            template,
+        )
+        conn.commit()
+        return cursor.lastrowid
+    finally:
+        conn.close()
 
 
 def update_niche_template(template_id: int, data: dict) -> None:
@@ -343,18 +372,22 @@ def update_niche_template(template_id: int, data: dict) -> None:
 
 def delete_niche_template(template_id: int) -> None:
     conn = get_connection()
-    cursor = conn.cursor()
-    cursor.execute("DELETE FROM niche_templates WHERE id = ?", (template_id,))
-    conn.commit()
-    conn.close()
+    try:
+        cursor = conn.cursor()
+        cursor.execute("DELETE FROM niche_templates WHERE id = ?", (template_id,))
+        conn.commit()
+    finally:
+        conn.close()
 
 
 def seed_default_niche_template() -> None:
     conn = get_connection()
-    cursor = conn.cursor()
-    cursor.execute("SELECT COUNT(*) FROM niche_templates")
-    count = cursor.fetchone()[0]
-    conn.close()
+    try:
+        cursor = conn.cursor()
+        cursor.execute("SELECT COUNT(*) FROM niche_templates")
+        count = cursor.fetchone()[0]
+    finally:
+        conn.close()
     if count == 0:
         import json
         save_niche_template({

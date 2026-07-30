@@ -9,6 +9,13 @@ DEBUG_LOG = Path(__file__).parent.parent / "debug_ai_response.txt"
 VALID_SCORES = {"S+", "S", "A", "B", "C"}
 
 
+def _safe_json_loads(s: str, default=None):
+    try:
+        return json.loads(s) if s else default
+    except (json.JSONDecodeError, TypeError):
+        return default
+
+
 def _get_niche_data(template_id: int | None = None) -> tuple[list[str], list[str], str, str]:
     seed_default_niche_template()
     templates = get_niche_templates()
@@ -24,8 +31,8 @@ def _get_niche_data(template_id: int | None = None) -> tuple[list[str], list[str
     if not template:
         template = templates[0]
 
-    clusters = json.loads(template.get("clusters_json", "[]"))
-    emotions = json.loads(template.get("emotion_triggers_json", "[]"))
+    clusters = _safe_json_loads(template.get("clusters_json", "[]"), [])
+    emotions = _safe_json_loads(template.get("emotion_triggers_json", "[]"), [])
     description = template.get("description", "")
     hook_style = template.get("hook_style", "")
     return clusters, emotions, description, hook_style
@@ -255,12 +262,12 @@ def generate_topics(
             "emotion_trigger": t.get("emotion_trigger", ""),
             "angle": t.get("angle", ""),
             "viral_reason": t.get("viral_reason", t.get("reason", "")),
-            "chapters": t.get("chapters", []),
-            "target_duration_min": t.get("target_duration_min", 10),
-            "video_mode": video_mode,
         }
         topic_id = save_topic(record)
         record["id"] = topic_id
+        record["chapters"] = t.get("chapters", [])
+        record["target_duration_min"] = t.get("target_duration_min", 10)
+        record["video_mode"] = video_mode
         saved.append(record)
 
     return saved, provider, None

@@ -24,6 +24,17 @@ AVAILABLE_VOICES = {
     "vi-VN-NamMinhNeural": ("Vietnamese - NamMinh (Male)", "vi"),
 }
 
+XTTS_VOICE_ID = "xtts-clone"
+XTTS_DISPLAY_NAME = "XTTS v2 - Clone Suara Lo"
+
+
+def is_xtts_available() -> bool:
+    try:
+        from TTS.api import TTS as _TTS
+        return True
+    except ImportError:
+        return False
+
 
 def get_voices_for_lang(lang_code: str) -> list[tuple[str, str]]:
     voices = []
@@ -34,7 +45,10 @@ def get_voices_for_lang(lang_code: str) -> list[tuple[str, str]]:
 
 
 def get_all_voices() -> list[tuple[str, str]]:
-    return [(vid, label) for vid, (label, _) in AVAILABLE_VOICES.items()]
+    result = [(vid, label) for vid, (label, _) in AVAILABLE_VOICES.items()]
+    if is_xtts_available():
+        result.append((XTTS_VOICE_ID, XTTS_DISPLAY_NAME))
+    return result
 
 
 async def _generate_tts(text: str, voice_id: str, output_path: str) -> None:
@@ -54,10 +68,56 @@ def generate_voice_over(
     if output_path is None:
         output_path = str(Path(tempfile.gettempdir()) / "contentforge_tts_output.mp3")
 
+    if voice_id == XTTS_VOICE_ID:
+        return None, "XTTS Clone memerlukan voice sample. Klik 'Load Sample' dulu."
+
     try:
-        asyncio.run(_generate_tts(text, voice_id, output_path))
+        import edge_tts
+        loop = asyncio.new_event_loop()
+        try:
+            loop.run_until_complete(_generate_tts(text, voice_id, output_path))
+        finally:
+            loop.close()
         return output_path, None
     except ImportError:
         return None, "edge-tts tidak terinstall. Jalankan: pip install edge-tts"
     except Exception as e:
         return None, f"TTS error: {e}"
+
+
+def generate_voice_clone(
+    text: str,
+    sample_path: str,
+    output_path: str | None = None,
+    language: str = "multi",
+) -> tuple[str | None, str | None]:
+    if not text.strip():
+        return None, "Teks kosong"
+
+    if not sample_path or not Path(sample_path).exists():
+        return None, "File sample suara tidak ditemukan"
+
+    if output_path is None:
+        output_path = str(Path(tempfile.gettempdir()) / "contentforge_clone_output.wav")
+
+    try:
+        from TTS.api import TTS as TTSModel
+
+        model = TTSModel(model_name="tts_models/multilingual/multi-dataset/xtts_v2")
+
+        wav_path = output_path
+        if not wav_path.endswith(".wav"):
+            wav_path = wav_path.rsplit(".", 1)[0] + ".wav"
+
+        model.tts_to_file(
+            text=text,
+            speaker_wav=sample_path,
+            language=language,
+            file_path=wav_path,
+        )
+
+        return wav_path, None
+    except ImportError:
+        return None, "TTS (Coqui) tidak terinstall. Jalankan: pip install TTS"
+    except Exception as e:
+        return None, f"XTTS error: {e}"

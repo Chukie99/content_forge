@@ -133,8 +133,9 @@ def fetch_models(provider_key: str) -> tuple[list[str] | None, str | None]:
 
     if provider_key == "gemini":
         try:
+            base_url = "https://generativelanguage.googleapis.com/v1beta/models"
             resp = requests.get(
-                f"https://generativelanguage.googleapis.com/v1beta/models?key={api_key}",
+                f"{base_url}?key={api_key}",
                 timeout=TIMEOUT,
             )
             resp.raise_for_status()
@@ -189,11 +190,12 @@ def _call_gemini(
     temperature: float,
     max_tokens: int,
 ) -> tuple[dict | None, str | None]:
-    url = provider["url"].format(model=model, key=api_key)
+    base_url = provider["url"].split("?")[0]
+    url = f"{base_url}?key={api_key}"
 
     contents = []
     for msg in messages:
-        role = "user" if msg["role"] == "user" else "user"
+        role = "user" if msg["role"] == "user" else "model"
         contents.append({"role": role, "parts": [{"text": msg["content"]}]})
 
     payload = {
@@ -216,7 +218,9 @@ def _call_gemini(
             data = resp.json()
             candidates = data.get("candidates", [])
             if candidates:
-                content = candidates[0].get("content", {}).get("parts", [{}])[0].get("text", "")
+                content_obj = candidates[0].get("content", {})
+                parts = content_obj.get("parts", [])
+                content = parts[0].get("text", "") if parts else ""
                 return {"choices": [{"message": {"content": content}}]}, None
             return None, "Gemini: No candidates"
         except (requests.Timeout, requests.ConnectionError):

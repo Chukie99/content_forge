@@ -4,7 +4,6 @@ from PyQt6.QtWidgets import (
     QLineEdit, QMessageBox, QApplication, QSplitter
 )
 from PyQt6.QtCore import Qt, QThread, pyqtSignal
-from PyQt6.QtGui import QFont
 
 from ui.components.badge import Badge
 from ui.components.spinner import Spinner
@@ -35,23 +34,37 @@ class TabCompetitor(QWidget):
         self._init_ui()
 
     def _init_ui(self):
-        main = QVBoxLayout(self)
-        main.setContentsMargins(10, 8, 10, 10)
-        main.setSpacing(10)
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.setSpacing(0)
+
+        main_scroll = QScrollArea()
+        main_scroll.setWidgetResizable(True)
+        main_scroll.setFrameShape(QFrame.Shape.NoFrame)
+        main_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        main_scroll.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+
+        content = QWidget()
+        main = QVBoxLayout(content)
+        main.setContentsMargins(0, 0, 0, 0)
+        main.setSpacing(12)
 
         grp1 = QGroupBox("COMPETITOR ANALYSIS")
         g1 = QVBoxLayout(grp1)
         g1.setSpacing(6)
-        g1.setContentsMargins(10, 24, 10, 10)
+        g1.setContentsMargins(14, 12, 14, 12)
 
         r0 = QHBoxLayout()
+        r0.setSpacing(8)
         r0.addWidget(QLabel("Query/Niche:"))
         self.query_input = QLineEdit()
         self.query_input.setPlaceholderText("Contoh: cara membuat konten viral, tutorial masak, etc.")
+        self.query_input.setFixedHeight(26)
         r0.addWidget(self.query_input, 1)
         g1.addLayout(r0)
 
         r0b = QHBoxLayout()
+        r0b.setSpacing(8)
         r0b.addWidget(QLabel("Niche (opsional):"))
         self.niche_input = QComboBox()
         self.niche_input.setEditable(True)
@@ -61,19 +74,22 @@ class TabCompetitor(QWidget):
             "Kecantikan", "Kesehatan", "Travel", "Gaming", "Bisnis"
         ])
         self.niche_input.setMinimumWidth(200)
+        self.niche_input.setFixedHeight(26)
         r0b.addWidget(self.niche_input, 1)
         g1.addLayout(r0b)
 
         main.addWidget(grp1)
 
         btn = QHBoxLayout()
+        btn.setSpacing(8)
         btn.addStretch()
-        self._spinner = Spinner(14, "#E8A33D")
+        self._spinner = Spinner(12, "#F5A623")
         self._spinner.hide()
         btn.addWidget(self._spinner)
-        self.gen_btn = QPushButton("  Analyze Competitors")
+        self.gen_btn = QPushButton("Analyze Competitors")
         self.gen_btn.setProperty("class", "primary")
         self.gen_btn.setFixedWidth(200)
+        self.gen_btn.setFixedHeight(28)
         self.gen_btn.clicked.connect(self._gen)
         btn.addWidget(self.gen_btn)
         main.addLayout(btn)
@@ -92,14 +108,14 @@ class TabCompetitor(QWidget):
         comp_widget = QWidget()
         comp_layout = QVBoxLayout(comp_widget)
         comp_layout.setContentsMargins(0, 0, 0, 0)
-        comp_layout.setSpacing(4)
+        comp_layout.setSpacing(6)
         comp_layout.addWidget(QLabel("Kompetitor"))
         self.comp_scroll = QScrollArea()
         self.comp_scroll.setWidgetResizable(True)
         self.comp_scroll.setFrameShape(QFrame.Shape.NoFrame)
         self.comp_container = QWidget()
         self.comp_lay = QVBoxLayout(self.comp_container)
-        self.comp_lay.setSpacing(4)
+        self.comp_lay.setSpacing(6)
         self.comp_lay.addStretch()
         self.comp_scroll.setWidget(self.comp_container)
         comp_layout.addWidget(self.comp_scroll)
@@ -108,7 +124,7 @@ class TabCompetitor(QWidget):
         analysis_widget = QWidget()
         analysis_layout = QVBoxLayout(analysis_widget)
         analysis_layout.setContentsMargins(0, 0, 0, 0)
-        analysis_layout.setSpacing(4)
+        analysis_layout.setSpacing(6)
         analysis_layout.addWidget(QLabel("Analisis & Ide Konten"))
         self.analysis_edit = QTextEdit()
         self.analysis_edit.setReadOnly(True)
@@ -118,6 +134,9 @@ class TabCompetitor(QWidget):
 
         splitter.setSizes([300, 400])
         main.addWidget(splitter, 1)
+
+        main_scroll.setWidget(content)
+        outer.addWidget(main_scroll, 1)
 
     def set_from_topic(self, topic_data):
         title = topic_data.get("title", "")
@@ -130,7 +149,7 @@ class TabCompetitor(QWidget):
             QMessageBox.warning(self, "Peringatan", "Masukkan query atau topik untuk dianalisis.")
             return
         self.gen_btn.setEnabled(False)
-        self.gen_btn.setText("  Analyzing...")
+        self.gen_btn.setText("Analyzing...")
         self._spinner.show()
         self.progress.setVisible(True)
 
@@ -142,7 +161,7 @@ class TabCompetitor(QWidget):
 
     def _on_done(self, result, prov):
         self.gen_btn.setEnabled(True)
-        self.gen_btn.setText("  Analyze Competitors")
+        self.gen_btn.setText("Analyze Competitors")
         self._spinner.stop()
         self.progress.setVisible(False)
         self.prov_lbl.setText(f"Provider: {prov}")
@@ -177,47 +196,47 @@ class TabCompetitor(QWidget):
     def _make_comp_card(self, comp):
         card = QFrame()
         card.setStyleSheet("""
-            QFrame { background: #1E2430; border: 1px solid #2A3138; border-radius: 6px; padding: 8px; }
+            QFrame { background: #1A2330; border: 1px solid #2D2D30; border-radius: 4px; padding: 10px; }
         """)
         lay = QVBoxLayout(card)
-        lay.setContentsMargins(8, 6, 8, 6)
+        lay.setContentsMargins(12, 10, 12, 10)
         lay.setSpacing(4)
 
         top = QHBoxLayout()
         title = QLabel(comp.get("title", "Untitled"))
         title.setWordWrap(True)
-        title.setStyleSheet("font-weight: 600; font-size: 11px;")
+        title.setStyleSheet("font-weight: 600; font-size: 10px;")
         top.addWidget(title, 1)
         lay.addLayout(top)
 
         channel = comp.get("channel", comp.get("uploader", ""))
         if channel:
             ch_lbl = QLabel(f"Channel: {channel}")
-            ch_lbl.setStyleSheet("color: #8B95A1; font-size: 10px; background: transparent;")
+            ch_lbl.setStyleSheet("color: #8B95A1; font-size: 9px; background: transparent;")
             lay.addWidget(ch_lbl)
 
         views = comp.get("views", "")
         if views:
             v_lbl = QLabel(f"Views: {views:,}" if isinstance(views, int) else f"Views: {views}")
-            v_lbl.setStyleSheet("color: #8B95A1; font-size: 10px; background: transparent;")
+            v_lbl.setStyleSheet("color: #8B95A1; font-size: 9px; background: transparent;")
             lay.addWidget(v_lbl)
 
         strengths = comp.get("strengths", "")
         weaknesses = comp.get("weaknesses", "")
         if strengths:
             s_lbl = QLabel(f"+ {strengths}")
-            s_lbl.setStyleSheet("color: #4FBF8B; font-size: 10px; background: transparent;")
+            s_lbl.setStyleSheet("color: #4FBF8B; font-size: 9px; background: transparent;")
             lay.addWidget(s_lbl)
         if weaknesses:
             w_lbl = QLabel(f"- {weaknesses}")
-            w_lbl.setStyleSheet("color: #E55A5A; font-size: 10px; background: transparent;")
+            w_lbl.setStyleSheet("color: #E55A5A; font-size: 9px; background: transparent;")
             lay.addWidget(w_lbl)
 
         return card
 
     def _on_err(self, msg):
         self.gen_btn.setEnabled(True)
-        self.gen_btn.setText("  Analyze Competitors")
+        self.gen_btn.setText("Analyze Competitors")
         self._spinner.stop()
         self.progress.setVisible(False)
         QMessageBox.critical(self, "Error", msg)

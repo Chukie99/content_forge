@@ -3,6 +3,7 @@ import re
 import logging
 import requests
 from pathlib import Path
+from datetime import datetime
 from core.ai_client import chat_completion
 
 DEBUG_LOG = Path(__file__).parent.parent / "debug_trending.txt"
@@ -25,7 +26,7 @@ Output ONLY a JSON array. Nothing else.
 def _log_debug(msg: str) -> None:
     try:
         with open(DEBUG_LOG, "a", encoding="utf-8") as f:
-            f.write(f"[{__import__('datetime').datetime.now().isoformat()}] {msg}\n")
+            f.write(f"[{datetime.now().isoformat()}] {msg}\n")
     except Exception:
         pass
 

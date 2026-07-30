@@ -7,4 +7,5 @@ yt-dlp>=2024.1.0
 python-dotenv>=1.0.0
 keyring>=25.0.0
 edge-tts>=6.1.0
+TTS>=0.20.0
 pytest>=7.0.0

@@ -13,7 +13,7 @@ class NicheTemplateDialog(QDialog):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setWindowTitle("Niche Template Manager")
-        self.setMinimumSize(700, 500)
+        self.setMinimumSize(660, 460)
         self._templates = []
         self._current_id = None
         self._init_ui()
@@ -21,7 +21,8 @@ class NicheTemplateDialog(QDialog):
 
     def _init_ui(self):
         main_layout = QVBoxLayout(self)
-        main_layout.setSpacing(8)
+        main_layout.setSpacing(12)
+        main_layout.setContentsMargins(16, 16, 16, 16)
 
         splitter = QSplitter(Qt.Orientation.Horizontal)
 
@@ -36,12 +37,15 @@ class NicheTemplateDialog(QDialog):
         left_layout.addWidget(self.template_list)
 
         list_btns = QHBoxLayout()
+        list_btns.setSpacing(6)
         self.add_btn = QPushButton("+ New")
         self.add_btn.setProperty("class", "secondary")
+        self.add_btn.setFixedHeight(24)
         self.add_btn.clicked.connect(self._new_template)
         list_btns.addWidget(self.add_btn)
         self.delete_btn = QPushButton("Delete")
         self.delete_btn.setProperty("class", "secondary")
+        self.delete_btn.setFixedHeight(24)
         self.delete_btn.clicked.connect(self._delete_template)
         list_btns.addWidget(self.delete_btn)
         list_btns.addStretch()
@@ -55,30 +59,31 @@ class NicheTemplateDialog(QDialog):
         right_layout.setSpacing(6)
 
         form = QFormLayout()
-        form.setSpacing(8)
+        form.setSpacing(6)
 
         self.name_input = QLineEdit()
         self.name_input.setPlaceholderText("Nama niche...")
+        self.name_input.setFixedHeight(26)
         form.addRow("Nama:", self.name_input)
 
         self.desc_input = QTextEdit()
         self.desc_input.setPlaceholderText("Deskripsi niche...")
-        self.desc_input.setMaximumHeight(60)
+        self.desc_input.setMaximumHeight(52)
         form.addRow("Deskripsi:", self.desc_input)
 
         self.clusters_input = QTextEdit()
         self.clusters_input.setPlaceholderText("Satu kategori per baris:\nAnomali Manusia\nTradisi & Aturan Gila\n...")
-        self.clusters_input.setMaximumHeight(100)
+        self.clusters_input.setMaximumHeight(88)
         form.addRow("Kategori/Clusters:", self.clusters_input)
 
         self.emotions_input = QTextEdit()
         self.emotions_input.setPlaceholderText("Satu emotion trigger per baris:\nKuriositas Ekstrem\nMind-Blowing\n...")
-        self.emotions_input.setMaximumHeight(80)
+        self.emotions_input.setMaximumHeight(72)
         form.addRow("Emotion Triggers:", self.emotions_input)
 
         self.hook_input = QTextEdit()
         self.hook_input.setPlaceholderText("Contoh gaya hook...")
-        self.hook_input.setMaximumHeight(60)
+        self.hook_input.setMaximumHeight(52)
         form.addRow("Gaya Hook:", self.hook_input)
 
         right_layout.addLayout(form)
@@ -87,21 +92,26 @@ class NicheTemplateDialog(QDialog):
         save_row.addStretch()
         self.save_btn = QPushButton("Save Template")
         self.save_btn.setProperty("class", "primary")
-        self.save_btn.setFixedWidth(140)
+        self.save_btn.setFixedWidth(130)
+        self.save_btn.setFixedHeight(26)
         self.save_btn.clicked.connect(self._save_template)
         save_row.addWidget(self.save_btn)
         right_layout.addLayout(save_row)
         right_layout.addStretch()
 
         splitter.addWidget(right)
-        splitter.setSizes([250, 450])
+        splitter.setSizes([230, 430])
 
         main_layout.addWidget(splitter, 1)
 
     def _load_templates(self):
-        from core.db import get_niche_templates, seed_default_niche_template
-        seed_default_niche_template()
-        self._templates = get_niche_templates()
+        try:
+            from core.db import get_niche_templates, seed_default_niche_template
+            seed_default_niche_template()
+            self._templates = get_niche_templates()
+        except Exception as e:
+            QMessageBox.critical(self, "Database Error", f"Gagal load template:\n{e}")
+            self._templates = []
         self.template_list.clear()
         for t in self._templates:
             label = f"{'★ ' if t.get('is_default') else ''}{t['name']}"
@@ -114,9 +124,15 @@ class NicheTemplateDialog(QDialog):
         self._current_id = t["id"]
         self.name_input.setText(t["name"])
         self.desc_input.setPlainText(t.get("description", ""))
-        clusters = json.loads(t.get("clusters_json", "[]"))
+        try:
+            clusters = json.loads(t.get("clusters_json", "[]"))
+        except (json.JSONDecodeError, TypeError):
+            clusters = []
         self.clusters_input.setPlainText("\n".join(clusters))
-        emotions = json.loads(t.get("emotion_triggers_json", "[]"))
+        try:
+            emotions = json.loads(t.get("emotion_triggers_json", "[]"))
+        except (json.JSONDecodeError, TypeError):
+            emotions = []
         self.emotions_input.setPlainText("\n".join(emotions))
         self.hook_input.setPlainText(t.get("hook_style", ""))
 
@@ -147,14 +163,19 @@ class NicheTemplateDialog(QDialog):
             "is_default": 0,
         }
 
-        from core.db import save_niche_template, update_niche_template
-        if self._current_id:
-            update_niche_template(self._current_id, data)
-        else:
-            save_niche_template(data)
+        try:
+            from core.db import save_niche_template, update_niche_template
+            if self._current_id:
+                update_niche_template(self._current_id, data)
+            else:
+                save_niche_template(data)
+        except Exception as e:
+            QMessageBox.critical(self, "Database Error", f"Gagal save template:\n{e}")
+            return
 
         self._load_templates()
         self.template_changed.emit()
+        QMessageBox.information(self, "Berhasil", f"Template '{name}' tersimpan.")
 
     def _delete_template(self):
         row = self.template_list.currentRow()

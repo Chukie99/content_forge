@@ -20,9 +20,20 @@ class TabHistory(QWidget):
         self.refresh()
 
     def _init_ui(self):
-        main = QVBoxLayout(self)
-        main.setContentsMargins(8, 8, 8, 8)
-        main.setSpacing(8)
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.setSpacing(0)
+
+        main_scroll = QScrollArea()
+        main_scroll.setWidgetResizable(True)
+        main_scroll.setFrameShape(QFrame.Shape.NoFrame)
+        main_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        main_scroll.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+
+        content = QWidget()
+        main = QVBoxLayout(content)
+        main.setContentsMargins(0, 0, 0, 0)
+        main.setSpacing(12)
 
         self.splitter = QSplitter()
         self.splitter.setOrientation(Qt.Orientation.Horizontal)
@@ -30,16 +41,17 @@ class TabHistory(QWidget):
         left = QWidget()
         left_lay = QVBoxLayout(left)
         left_lay.setContentsMargins(0, 0, 0, 0)
-        left_lay.setSpacing(6)
+        left_lay.setSpacing(12)
 
         grp_sessions = QGroupBox("Sessions")
         s_lay = QVBoxLayout(grp_sessions)
-        s_lay.setSpacing(4)
-        s_lay.setContentsMargins(8, 6, 8, 8)
+        s_lay.setSpacing(6)
+        s_lay.setContentsMargins(14, 12, 14, 12)
 
         self.session_table = QTableWidget()
         self.session_table.setColumnCount(3)
         self.session_table.setHorizontalHeaderLabels(["Name", "Topic", "Date"])
+        self.session_table.setMinimumHeight(160)
         h = self.session_table.horizontalHeader()
         h.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
         h.setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
@@ -51,13 +63,16 @@ class TabHistory(QWidget):
         s_lay.addWidget(self.session_table)
 
         btn_row = QHBoxLayout()
+        btn_row.setSpacing(8)
         self.refresh_btn = QPushButton("Refresh")
         self.refresh_btn.setProperty("class", "secondary")
+        self.refresh_btn.setFixedHeight(24)
         self.refresh_btn.clicked.connect(self.refresh)
         btn_row.addWidget(self.refresh_btn)
         btn_row.addStretch()
         self.delete_btn = QPushButton("Hapus")
         self.delete_btn.setProperty("class", "secondary")
+        self.delete_btn.setFixedHeight(24)
         self.delete_btn.clicked.connect(self._delete_session)
         btn_row.addWidget(self.delete_btn)
         s_lay.addLayout(btn_row)
@@ -66,12 +81,13 @@ class TabHistory(QWidget):
 
         grp_topics = QGroupBox("Semua Topik")
         t_lay = QVBoxLayout(grp_topics)
-        t_lay.setSpacing(4)
-        t_lay.setContentsMargins(8, 6, 8, 8)
+        t_lay.setSpacing(6)
+        t_lay.setContentsMargins(14, 12, 14, 12)
 
         self.topic_table = QTableWidget()
         self.topic_table.setColumnCount(3)
         self.topic_table.setHorizontalHeaderLabels(["Title", "Score", "Date"])
+        self.topic_table.setMinimumHeight(160)
         th = self.topic_table.horizontalHeader()
         th.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
         th.setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
@@ -88,21 +104,22 @@ class TabHistory(QWidget):
         right = QWidget()
         right_lay = QVBoxLayout(right)
         right_lay.setContentsMargins(0, 0, 0, 0)
-        right_lay.setSpacing(6)
+        right_lay.setSpacing(0)
 
         grp_detail = QGroupBox("Detail")
         d_lay = QVBoxLayout(grp_detail)
-        d_lay.setSpacing(4)
-        d_lay.setContentsMargins(8, 6, 8, 8)
+        d_lay.setSpacing(6)
+        d_lay.setContentsMargins(14, 12, 14, 12)
 
         self.detail_text = QTextEdit()
         self.detail_text.setReadOnly(True)
         self.detail_text.setPlaceholderText("Pilih session atau topik untuk melihat detail...")
         d_lay.addWidget(self.detail_text)
 
-        self.load_btn = QPushButton("  Load Session Ini")
+        self.load_btn = QPushButton("Load Session Ini")
         self.load_btn.setProperty("class", "primary")
-        self.load_btn.setFixedWidth(180)
+        self.load_btn.setFixedWidth(160)
+        self.load_btn.setFixedHeight(28)
         self.load_btn.setEnabled(False)
         self.load_btn.clicked.connect(self._load_session)
         d_lay.addWidget(self.load_btn, alignment=Qt.AlignmentFlag.AlignRight)
@@ -110,8 +127,11 @@ class TabHistory(QWidget):
         right_lay.addWidget(grp_detail)
         self.splitter.addWidget(right)
 
-        self.splitter.setSizes([350, 350])
+        self.splitter.setSizes([340, 340])
         main.addWidget(self.splitter, 1)
+
+        main_scroll.setWidget(content)
+        outer.addWidget(main_scroll, 1)
 
         self._selected_session = None
 
@@ -153,14 +173,14 @@ class TabHistory(QWidget):
             if seo:
                 lines.append(f"\nSEO Titles: {len(seo.get('titles', []))}")
                 lines.append(f"Keywords: {len(seo.get('keywords', []))}")
-        except Exception:
+        except (json.JSONDecodeError, TypeError):
             pass
 
         try:
             tl = json.loads(session.get("timeline_json", "[]"))
             if tl:
                 lines.append(f"Timeline: {len(tl)} segments")
-        except Exception:
+        except (json.JSONDecodeError, TypeError):
             pass
 
         self.detail_text.setPlainText("\n".join(lines))
@@ -172,8 +192,22 @@ class TabHistory(QWidget):
         if not item:
             return
         tid = item.data(Qt.ItemDataRole.UserRole)
-        topics = get_all_topics_with_scripts()
-        topic = next((t for t in topics if t["id"] == tid), None)
+        from core.db import get_connection
+        import sqlite3
+        conn = get_connection()
+        try:
+            conn.row_factory = sqlite3.Row
+            cursor = conn.cursor()
+            cursor.execute("""
+                SELECT t.*, s.content as script_content, s.style as script_style, s.id as script_id
+                FROM topics t
+                LEFT JOIN scripts s ON s.topic_id = t.id
+                WHERE t.id = ?
+            """, (tid,))
+            row_data = cursor.fetchone()
+            topic = dict(row_data) if row_data else None
+        finally:
+            conn.close()
         if not topic:
             return
 

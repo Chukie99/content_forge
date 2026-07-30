@@ -31,7 +31,7 @@ def load_fonts():
     _fonts_loaded = True
 
 
-def font_sans(size: int = 13, weight: QFont.Weight = QFont.Weight.Normal) -> QFont:
+def font_sans(size: int = 11, weight: QFont.Weight = QFont.Weight.Normal) -> QFont:
     load_fonts()
     font = QFont(FONT_FAMILY_INTER, size)
     font.setWeight(weight)
@@ -40,7 +40,7 @@ def font_sans(size: int = 13, weight: QFont.Weight = QFont.Weight.Normal) -> QFo
     return font
 
 
-def font_mono(size: int = 13, weight: QFont.Weight = QFont.Weight.Normal) -> QFont:
+def font_mono(size: int = 11, weight: QFont.Weight = QFont.Weight.Normal) -> QFont:
     load_fonts()
     font = QFont(FONT_FAMILY_JETBRAINS, size)
     font.setWeight(weight)
@@ -49,9 +49,11 @@ def font_mono(size: int = 13, weight: QFont.Weight = QFont.Weight.Normal) -> QFo
     return font
 
 
-def style_sans(size: int = 13, weight: int = 500) -> str:
-    return f'font-family: "{FONT_FAMILY_INTER}", "{FALLBACK_SANS}"; font-size: {size}px; font-weight: {weight};'
+def style_sans(size: int = 11, weight: int = 500) -> str:
+    w = "bold" if weight >= 600 else "normal"
+    return f'font-family: "{FONT_FAMILY_INTER}", "{FALLBACK_SANS}"; font-size: {size}px; font-weight: {w};'
 
 
-def style_mono(size: int = 13, weight: int = 500) -> str:
-    return f'font-family: "{FONT_FAMILY_JETBRAINS}", "{FALLBACK_MONO}"; font-size: {size}px; font-weight: {weight};'
+def style_mono(size: int = 11, weight: int = 500) -> str:
+    w = "bold" if weight >= 600 else "normal"
+    return f'font-family: "{FONT_FAMILY_JETBRAINS}", "{FALLBACK_MONO}"; font-size: {size}px; font-weight: {w};'

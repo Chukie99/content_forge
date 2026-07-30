@@ -4,7 +4,7 @@ from PyQt6.QtWidgets import QWidget
 
 
 class Spinner(QWidget):
-    def __init__(self, size: int = 16, color: str = "#E8A33D", parent=None):
+    def __init__(self, size: int = 16, color: str = "#F5A623", parent=None):
         super().__init__(parent)
         self._size = size
         self._color = QColor(color)
@@ -38,5 +38,13 @@ class Spinner(QWidget):
         self.hide()
 
     def start(self):
-        self._timer.start(30)
         self.show()
+        self._timer.start(30)
+
+    def hideEvent(self, event):
+        self._timer.stop()
+        super().hideEvent(event)
+
+    def showEvent(self, event):
+        self._timer.start(30)
+        super().showEvent(event)

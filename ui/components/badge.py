@@ -1,16 +1,16 @@
 from PyQt6.QtWidgets import QLabel
 from PyQt6.QtCore import Qt, QSize
-from PyQt6.QtGui import QFont, QColor, QPainter, QPainterPath, QLinearGradient
+from PyQt6.QtGui import QColor
 
 
 SCORE_STYLES = {
     "S+": {
-        "bg": "#E8A33D",
+        "bg": "#F5A623",
         "text": "#14181C",
         "label": "S+",
     },
     "S": {
-        "bg": "#E8A33D",
+        "bg": "#F5A623",
         "text": "#14181C",
         "label": "S",
         "opacity": 0.7,
@@ -54,16 +54,16 @@ class Badge(QLabel):
 
         self.setText(style["label"])
         self.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.setFixedSize(QSize(36, 24))
+        self.setFixedSize(QSize(32, 20))
         self.setStyleSheet(f"""
             QLabel {{
                 background: {bg_str};
                 color: {style['text']};
-                border-radius: 12px;
+                border-radius: 4px;
                 font-family: "JetBrains Mono", "Consolas", monospace;
-                font-weight: 700;
-                font-size: 11px;
-                padding: 2px 8px;
+                font-weight: bold;
+                font-size: 10px;
+                padding: 2px 6px;
             }}
         """)
 

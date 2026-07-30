@@ -3,7 +3,7 @@ import requests
 from PyQt6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QLineEdit,
     QPushButton, QCheckBox, QGroupBox, QGridLayout, QScrollArea,
-    QFrame, QProgressBar, QMessageBox, QSplitter, QFileDialog,
+    QFrame, QProgressBar, QMessageBox, QFileDialog, QTabWidget,
 )
 from PyQt6.QtCore import Qt, QThread, pyqtSignal, QSize, QUrl
 from PyQt6.QtGui import QPixmap, QDesktopServices, QImage
@@ -118,22 +118,23 @@ class VCard(QFrame):
         self._loader = None
         self._dl_worker = None
         self.setFrameShape(QFrame.Shape.NoFrame)
-        self.setFixedWidth(200)
-        self.setFixedHeight(240)
+        self.setFixedWidth(220)
+        self.setFixedHeight(260)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setStyleSheet("""
-            VCard { background: #1C2128; border: 1px solid #2A3138; border-radius: 8px; padding: 6px; }
-            VCard:hover { border-color: #3D4650; }
+            VCard { background: #1A2330; border: 1px solid #2D2D30; border-radius: 4px; padding: 8px; }
+            VCard:hover { border-color: #3D4E60; }
         """)
         lay = QVBoxLayout(self)
-        lay.setContentsMargins(6, 6, 6, 6)
+        lay.setContentsMargins(8, 8, 8, 8)
         lay.setSpacing(4)
 
         self.thumb = QLabel()
-        self.thumb.setFixedSize(QSize(188, 106))
+        self.thumb.setFixedSize(QSize(200, 112))
         self.thumb.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.thumb.setStyleSheet("background: #0D1117; border-radius: 4px; color: #4A5561; font-size: 10px;")
+        self.thumb.setStyleSheet("background: #0D1117; border-radius: 3px; color: #4A5561; font-size: 10px; cursor: pointer;")
         self.thumb.setText("•••")
+        self.thumb.mousePressEvent = lambda _: QDesktopServices.openUrl(QUrl(data.get("url", "")))
         lay.addWidget(self.thumb)
 
         url = data.get("thumbnail", "")
@@ -142,60 +143,101 @@ class VCard(QFrame):
             self._loader.loaded.connect(self._set_thumb)
             self._loader.start()
 
-        title = QLabel(data.get("title", "?")[:55])
+        title = QLabel(data.get("title", "Tanpa Judul"))
         title.setWordWrap(True)
-        title.setStyleSheet("font-weight: 600; font-size: 11px; background: transparent; color: #E8EAED;")
+        title.setMaximumHeight(32)
+        title.setStyleSheet("font-weight: 600; font-size: 10px; background: transparent; color: #E8EAED; line-height: 1.3;")
         lay.addWidget(title)
 
         ch = data.get("channel", "")
         if ch:
-            cl = QLabel(ch[:35])
-            cl.setStyleSheet("color: #5A6370; font-size: 10px; background: transparent;")
+            cl = QLabel(ch)
+            cl.setWordWrap(True)
+            cl.setMaximumHeight(14)
+            cl.setStyleSheet("color: #8B95A1; font-size: 9px; background: transparent;")
             lay.addWidget(cl)
 
+        meta_row = QHBoxLayout()
+        meta_row.setSpacing(6)
+
         if data.get("duration"):
-            dur_lbl = QLabel(f"Durasi: {data['duration']}")
-            dur_lbl.setStyleSheet("color: #8B95A1; font-size: 10px; background: transparent;")
-            lay.addWidget(dur_lbl)
+            dur_lbl = QLabel(f"⏱ {data['duration']}")
+            dur_lbl.setStyleSheet("color: #F5A623; font-size: 9px; background: transparent; font-weight: 500;")
+            meta_row.addWidget(dur_lbl)
+
+        views = data.get("views")
+        if views is not None:
+            if views >= 1_000_000:
+                views_text = f"{views / 1_000_000:.1f}M views"
+            elif views >= 1_000:
+                views_text = f"{views / 1_000:.1f}K views"
+            else:
+                views_text = f"{views} views"
+            views_lbl = QLabel(f"👁 {views_text}")
+            views_lbl.setStyleSheet("color: #5A6370; font-size: 9px; background: transparent;")
+            meta_row.addWidget(views_lbl)
+
+        meta_row.addStretch()
+        lay.addLayout(meta_row)
+
+        tags = data.get("tags", [])
+        if tags:
+            tags_text = ", ".join(tags[:4])
+            if len(tags) > 4:
+                tags_text += f" +{len(tags) - 4}"
+            tags_lbl = QLabel(tags_text)
+            tags_lbl.setWordWrap(True)
+            tags_lbl.setMaximumHeight(28)
+            tags_lbl.setStyleSheet("color: #4FBF8B; font-size: 8px; background: transparent; font-style: italic;")
+            lay.addWidget(tags_lbl)
 
         bot = QHBoxLayout()
+        bot.setSpacing(4)
         plat = data.get("platform", "")
         pc = P_COLORS.get(plat, "#5A6370")
         badge = QLabel(plat)
-        badge.setStyleSheet(f"background: {pc}22; color: {pc}; border: 1px solid {pc}44; border-radius: 3px; font-size: 9px; font-weight: 700; padding: 1px 5px;")
+        badge.setStyleSheet(f"background: {pc}22; color: {pc}; border: 1px solid {pc}44; border-radius: 3px; font-size: 9px; font-weight: bold; padding: 1px 4px;")
         bot.addWidget(badge)
         bot.addStretch()
 
         if data.get("downloadable") and data.get("direct_video_url"):
             dl_btn = QPushButton("⬇")
-            dl_btn.setFixedSize(22, 22)
+            dl_btn.setFixedSize(20, 20)
             dl_btn.setToolTip("Download video")
-            dl_btn.setStyleSheet("background: #4FBF8B22; color: #4FBF8B; border: 1px solid #4FBF8B44; border-radius: 3px; font-size: 11px;")
+            dl_btn.setStyleSheet("background: #4FBF8B22; color: #4FBF8B; border: 1px solid #4FBF8B44; border-radius: 3px; font-size: 10px;")
             dl_btn.clicked.connect(self._download_video)
             bot.addWidget(dl_btn)
 
         copy_link_btn = QPushButton("🔗")
-        copy_link_btn.setFixedSize(22, 22)
+        copy_link_btn.setFixedSize(20, 20)
         copy_link_btn.setToolTip("Copy link")
-        copy_link_btn.setStyleSheet("background: #2A3138; color: #8B95A1; border: none; border-radius: 3px; font-size: 11px;")
+        copy_link_btn.setStyleSheet("background: #2D2D30; color: #8B95A1; border: none; border-radius: 3px; font-size: 10px;")
         copy_link_btn.clicked.connect(self._copy_link)
         bot.addWidget(copy_link_btn)
 
         ob = QPushButton("↗")
-        ob.setFixedSize(22, 22)
-        ob.setStyleSheet("background: #2A3138; color: #8B95A1; border: none; border-radius: 3px; font-size: 11px;")
+        ob.setFixedSize(20, 20)
+        ob.setStyleSheet("background: #2D2D30; color: #8B95A1; border: none; border-radius: 3px; font-size: 10px;")
         ob.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(data.get("url", ""))))
         bot.addWidget(ob)
         lay.addLayout(bot)
 
         self._dl_progress = QProgressBar()
         self._dl_progress.setRange(0, 100)
-        self._dl_progress.setFixedHeight(3)
+        self._dl_progress.setFixedHeight(2)
         self._dl_progress.setVisible(False)
         lay.addWidget(self._dl_progress)
 
+    def cleanup(self):
+        if self._loader and self._loader.isRunning():
+            self._loader.quit()
+            self._loader.wait(2000)
+        if self._dl_worker and self._dl_worker.isRunning():
+            self._dl_worker.quit()
+            self._dl_worker.wait(2000)
+
     def _set_thumb(self, p):
-        self.thumb.setPixmap(p.scaled(QSize(188, 106), Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation))
+        self.thumb.setPixmap(p.scaled(QSize(176, 99), Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation))
 
     def _copy_link(self):
         from PyQt6.QtWidgets import QApplication
@@ -223,10 +265,12 @@ class VCard(QFrame):
     def _on_dl_done(self, path):
         self._dl_progress.setVisible(False)
         QMessageBox.information(self, "Downloaded", f"Video tersimpan ke:\n{path}")
+        self._dl_worker = None
 
     def _on_dl_err(self, msg):
         self._dl_progress.setVisible(False)
         QMessageBox.critical(self, "Download Error", f"Gagal download: {msg}")
+        self._dl_worker = None
 
 
 class TabVideo(QWidget):
@@ -242,72 +286,125 @@ class TabVideo(QWidget):
         self._init_ui()
 
     def _init_ui(self):
-        main = QVBoxLayout(self)
-        main.setContentsMargins(8, 8, 8, 8)
-        main.setSpacing(8)
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.setSpacing(0)
 
+        self._tabs = QTabWidget()
+        self._tabs.setStyleSheet("""
+            QTabWidget::pane {
+                border: none;
+                background: #1E1E1E;
+            }
+            QTabBar::tab {
+                background: #1E1E1E;
+                color: #8B95A1;
+                padding: 6px 16px;
+                margin-right: 1px;
+                border: none;
+                border-bottom: 2px solid transparent;
+                font-size: 12px;
+            }
+            QTabBar::tab:hover {
+                color: #E8EAED;
+            }
+            QTabBar::tab:selected {
+                background: #252526;
+                color: #E8EAED;
+                border-bottom: 2px solid #F5A623;
+            }
+        """)
+
+        # ═══════════════════════════════════════
+        # TAB 1: Pencarian Video & Keyword
+        # ═══════════════════════════════════════
+        tab1 = QWidget()
+        tab1_lay = QVBoxLayout(tab1)
+        tab1_lay.setContentsMargins(0, 0, 0, 0)
+        tab1_lay.setSpacing(16)
+
+        # GroupBox: Pencarian Video
         grp_search = QGroupBox("Pencarian Video")
         g_search = QVBoxLayout(grp_search)
-        g_search.setSpacing(10)
-        g_search.setContentsMargins(10, 8, 10, 10)
+        g_search.setSpacing(12)
+        g_search.setContentsMargins(14, 12, 14, 12)
 
-        kw = QHBoxLayout()
-        kw.setSpacing(6)
-        kw.addWidget(QLabel("Keyword:"))
+        # Row 1: Keyword
+        kw_row = QHBoxLayout()
+        kw_row.setSpacing(10)
+        kw_row.addWidget(QLabel("Keyword:"))
         self.keyword_input = QLineEdit()
         self.keyword_input.setPlaceholderText("Masukkan keyword untuk cari footage...")
-        kw.addWidget(self.keyword_input, 1)
+        kw_row.addWidget(self.keyword_input, 1)
         self.auto_btn = QPushButton("Auto dari Naskah")
         self.auto_btn.setProperty("class", "secondary")
-        self.auto_btn.setFixedWidth(130)
         self.auto_btn.clicked.connect(self._auto_kw)
-        kw.addWidget(self.auto_btn)
-        g_search.addLayout(kw)
+        kw_row.addWidget(self.auto_btn)
+        g_search.addLayout(kw_row)
 
-        plat = QHBoxLayout()
-        plat.setSpacing(10)
-        plat.addWidget(QLabel("Platform:"))
+        # Row 2: Platform
+        plat_row = QHBoxLayout()
+        plat_row.setSpacing(10)
+        plat_row.addWidget(QLabel("Platform:"))
         self.cb_yt = QCheckBox("YouTube")
         self.cb_yt.setChecked(True)
-        plat.addWidget(self.cb_yt)
+        plat_row.addWidget(self.cb_yt)
         self.cb_tt = QCheckBox("TikTok")
-        plat.addWidget(self.cb_tt)
+        plat_row.addWidget(self.cb_tt)
         self.cb_ig = QCheckBox("Instagram")
-        plat.addWidget(self.cb_ig)
+        plat_row.addWidget(self.cb_ig)
         self.cb_pexels = QCheckBox("Pexels")
-        plat.addWidget(self.cb_pexels)
+        plat_row.addWidget(self.cb_pexels)
         self.cb_pixabay = QCheckBox("Pixabay")
-        plat.addWidget(self.cb_pixabay)
+        plat_row.addWidget(self.cb_pixabay)
         self.cb_x = QCheckBox("X")
-        plat.addWidget(self.cb_x)
-        plat.addStretch()
-        self._s_spinner = Spinner(14, "#E8A33D")
+        plat_row.addWidget(self.cb_x)
+        plat_row.addStretch()
+        self._s_spinner = Spinner(12, "#F5A623")
         self._s_spinner.hide()
-        plat.addWidget(self._s_spinner)
-        self.search_btn = QPushButton("  Cari Video")
-        self.search_btn.setProperty("class", "primary")
-        self.search_btn.setFixedWidth(150)
-        self.search_btn.clicked.connect(self._search)
-        plat.addWidget(self.search_btn)
-        g_search.addLayout(plat)
-        main.addWidget(grp_search)
+        plat_row.addWidget(self._s_spinner)
+        g_search.addLayout(plat_row)
 
+        # Row 3: Tombol Cari Video
+        btn_row = QHBoxLayout()
+        btn_row.addStretch()
+        self.search_btn = QPushButton("Cari Video")
+        self.search_btn.setProperty("class", "primary")
+        self.search_btn.clicked.connect(self._search)
+        btn_row.addWidget(self.search_btn)
+        g_search.addLayout(btn_row)
+
+        # Progress + status
+        status_row = QHBoxLayout()
+        status_row.setSpacing(10)
+        self.progress = QProgressBar()
+        self.progress.setRange(0, 0)
+        self.progress.setVisible(False)
+        self.progress.setFixedHeight(3)
+        status_row.addWidget(self.progress, 1)
+        self.status = QLabel("")
+        self.status.setStyleSheet("font-size: 10px; color: #8B95A1; background: transparent;")
+        status_row.addWidget(self.status)
+        g_search.addLayout(status_row)
+
+        tab1_lay.addWidget(grp_search)
+
+        # GroupBox: Keyword dari Naskah
         grp_kw = QGroupBox("Keyword dari Naskah")
         g_kw = QVBoxLayout(grp_kw)
         g_kw.setSpacing(6)
-        g_kw.setContentsMargins(10, 8, 10, 10)
+        g_kw.setContentsMargins(14, 12, 14, 12)
 
         self.kw_labels = {}
         for cat, label_text in [("visual", "Visual Objects"), ("action", "Actions"), ("setting", "Settings"), ("mood", "Mood")]:
             row = QHBoxLayout()
-            row.setSpacing(6)
+            row.setSpacing(8)
             lbl = QLabel(f"{label_text}:")
-            lbl.setFixedWidth(100)
-            lbl.setStyleSheet("font-weight: 600; color: #8B95A1; font-size: 11px;")
+            lbl.setStyleSheet("font-weight: 600; color: #8B95A1; font-size: 10px;")
             row.addWidget(lbl)
             chips = QLabel("")
             chips.setWordWrap(True)
-            chips.setStyleSheet("color: #E8EAED; font-size: 11px;")
+            chips.setStyleSheet("color: #E8EAED; font-size: 10px;")
             row.addWidget(chips, 1)
             self.kw_labels[cat] = chips
             g_kw.addLayout(row)
@@ -316,81 +413,91 @@ class TabVideo(QWidget):
         kw_btn_row.addStretch()
         self.copy_kw_btn = QPushButton("Copy Semua Keyword")
         self.copy_kw_btn.setProperty("class", "secondary")
-        self.copy_kw_btn.setFixedWidth(150)
         self.copy_kw_btn.clicked.connect(self._copy_keywords)
         kw_btn_row.addWidget(self.copy_kw_btn)
         g_kw.addLayout(kw_btn_row)
 
         self.kw_group = grp_kw
         self.kw_group.setVisible(False)
-        main.addWidget(self.kw_group)
+        tab1_lay.addWidget(self.kw_group)
+        tab1_lay.addStretch()
 
-        self.progress = QProgressBar()
-        self.progress.setRange(0, 0)
-        self.progress.setVisible(False)
-        self.progress.setFixedHeight(3)
-        main.addWidget(self.progress)
+        self._tabs.addTab(tab1, "🔍 Pencarian Video & Keyword")
 
-        self.status = QLabel("")
-        main.addWidget(self.status)
-
-        self.splitter = QSplitter()
-        self.splitter.setOrientation(Qt.Orientation.Vertical)
-        self.splitter.setChildrenCollapsible(False)
+        # ═══════════════════════════════════════
+        # TAB 2: Timeline Footage
+        # ═══════════════════════════════════════
+        tab2 = QWidget()
+        tab2_lay = QVBoxLayout(tab2)
+        tab2_lay.setContentsMargins(0, 0, 0, 0)
+        tab2_lay.setSpacing(16)
 
         grp_tl = QGroupBox("Timeline Footage per Detik")
         tl_lay = QVBoxLayout(grp_tl)
         tl_lay.setSpacing(6)
-        tl_lay.setContentsMargins(10, 8, 10, 10)
+        tl_lay.setContentsMargins(14, 12, 14, 12)
 
         tl_scroll = QScrollArea()
         tl_scroll.setWidgetResizable(True)
         tl_scroll.setFrameShape(QFrame.Shape.NoFrame)
+        tl_scroll.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
         self.tl_container = QWidget()
         self.tl_layout = QVBoxLayout(self.tl_container)
-        self.tl_layout.setSpacing(4)
+        self.tl_layout.setSpacing(6)
         self.tl_layout.setContentsMargins(0, 0, 0, 0)
         self.tl_layout.addStretch()
         tl_scroll.setWidget(self.tl_container)
         tl_lay.addWidget(tl_scroll)
 
+        tab2_lay.addWidget(grp_tl, 1)
+
         tl_btn_row = QHBoxLayout()
+        tl_btn_row.setSpacing(8)
         tl_btn_row.addStretch()
-        self._tl_spinner = Spinner(14, "#4FBF8B")
+        self._tl_spinner = Spinner(12, "#4FBF8B")
         self._tl_spinner.hide()
         tl_btn_row.addWidget(self._tl_spinner)
-        self.timeline_btn = QPushButton("  Generate Timeline")
+        self.timeline_btn = QPushButton("Generate Timeline")
         self.timeline_btn.setProperty("class", "secondary")
-        self.timeline_btn.setFixedWidth(170)
         self.timeline_btn.clicked.connect(self._gen_timeline)
         tl_btn_row.addWidget(self.timeline_btn)
         self.copy_tl_btn = QPushButton("Copy Timeline")
         self.copy_tl_btn.setProperty("class", "secondary")
-        self.copy_tl_btn.setFixedWidth(120)
         self.copy_tl_btn.setVisible(False)
         self.copy_tl_btn.clicked.connect(self._copy_timeline)
         tl_btn_row.addWidget(self.copy_tl_btn)
-        tl_lay.addLayout(tl_btn_row)
+        tab2_lay.addLayout(tl_btn_row)
 
         self.grp_tl = grp_tl
-        self.splitter.addWidget(self.grp_tl)
+        self._tabs.addTab(tab2, "⏱️ Timeline Footage")
 
-        grp2 = QGroupBox("Hasil Pencarian")
-        g2 = QVBoxLayout(grp2)
-        g2.setContentsMargins(10, 8, 10, 10)
-        scroll = QScrollArea()
-        scroll.setWidgetResizable(True)
-        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        # ═══════════════════════════════════════
+        # TAB 3: Hasil Pencarian
+        # ═══════════════════════════════════════
+        tab3 = QWidget()
+        tab3_lay = QVBoxLayout(tab3)
+        tab3_lay.setContentsMargins(0, 0, 0, 0)
+        tab3_lay.setSpacing(16)
+
+        self.grid_scroll = QScrollArea()
+        self.grid_scroll.setWidgetResizable(True)
+        self.grid_scroll.setFrameShape(QFrame.Shape.NoFrame)
+        self.grid_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+        self.grid_scroll.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
         self.grid_w = QWidget()
         self.grid = QGridLayout(self.grid_w)
-        self.grid.setSpacing(6)
+        self.grid.setSpacing(10)
+        self.grid.setContentsMargins(4, 4, 4, 4)
         self.grid.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft)
-        scroll.setWidget(self.grid_w)
-        g2.addWidget(scroll)
+        self.grid_scroll.setWidget(self.grid_w)
+        tab3_lay.addWidget(self.grid_scroll)
 
-        self.splitter.addWidget(grp2)
-        self.splitter.setSizes([250, 350])
-        main.addWidget(self.splitter, 1)
+        self._tabs.addTab(tab3, "🖼️ Hasil Pencarian")
+
+        # ═══════════════════════════════════════
+        # Attach tab widget to outer layout
+        # ═══════════════════════════════════════
+        outer.addWidget(self._tabs)
 
     def set_script_text(self, t, video_mode="shorts"):
         self._script_text = t
@@ -406,7 +513,7 @@ class TabVideo(QWidget):
         if self._kw_worker and self._kw_worker.isRunning():
             return
         self.auto_btn.setEnabled(False)
-        self.auto_btn.setText("  Generating...")
+        self.auto_btn.setText("Generating...")
         self.status.setText("Generating keyword...")
         self._kw_worker = KWWorker(self._script_text)
         self._kw_worker.done.connect(self._kw_done)
@@ -447,7 +554,7 @@ class TabVideo(QWidget):
         if self._tl_worker and self._tl_worker.isRunning():
             return
         self.timeline_btn.setEnabled(False)
-        self.timeline_btn.setText("  Generating...")
+        self.timeline_btn.setText("Generating...")
         self._tl_spinner.start()
         self.status.setText("Membuat timeline footage...")
         self._tl_worker = TimelineWorker(self._script_text, self._video_mode)
@@ -457,7 +564,7 @@ class TabVideo(QWidget):
 
     def _tl_done(self, timeline, prov):
         self.timeline_btn.setEnabled(True)
-        self.timeline_btn.setText("  Generate Timeline")
+        self.timeline_btn.setText("Generate Timeline")
         self._tl_spinner.stop()
         self._timeline_data = timeline
         self._fill_timeline(timeline)
@@ -465,72 +572,99 @@ class TabVideo(QWidget):
 
     def _tl_err(self, msg):
         self.timeline_btn.setEnabled(True)
-        self.timeline_btn.setText("  Generate Timeline")
+        self.timeline_btn.setText("Generate Timeline")
         self._tl_spinner.stop()
         self.status.setText(f"Error: {msg}")
 
     def _fill_timeline(self, timeline):
         while self.tl_layout.count():
-            w = self.tl_layout.takeAt(0).widget()
-            if w:
-                w.deleteLater()
+            child = self.tl_layout.takeAt(0)
+            if child.widget():
+                child.widget().deleteLater()
+
+        from PyQt6.QtWidgets import QApplication
+        QApplication.processEvents()
 
         for i, seg in enumerate(timeline):
             row = QFrame()
             row.setFrameShape(QFrame.Shape.NoFrame)
             row.setStyleSheet("""
-                QFrame { background: #1C2128; border: 1px solid #2A3138; border-radius: 6px; padding: 6px; }
-                QFrame:hover { border-color: #3D4650; }
+                QFrame { background: #1A2330; border: 1px solid #2D2D30; border-radius: 4px; padding: 8px; }
+                QFrame:hover { border-color: #3D4E60; }
             """)
             rl = QVBoxLayout(row)
-            rl.setContentsMargins(8, 6, 8, 6)
+            rl.setContentsMargins(10, 8, 10, 8)
             rl.setSpacing(4)
 
             top = QHBoxLayout()
-            top.setSpacing(8)
+            top.setSpacing(6)
 
             time_lbl = QLabel(f"{seg['start_sec']}s - {seg['end_sec']}s")
-            time_lbl.setStyleSheet("background: #E8A33D22; color: #E8A33D; border: 1px solid #E8A33D44; border-radius: 4px; padding: 2px 8px; font-size: 11px; font-weight: 700; font-family: 'JetBrains Mono', monospace;")
-            time_lbl.setFixedWidth(70)
+            time_lbl.setStyleSheet("background: #F5A62322; color: #F5A623; border: 1px solid #F5A62344; border-radius: 3px; padding: 2px 6px; font-size: 10px; font-weight: bold; font-family: 'JetBrains Mono', monospace;")
+            time_lbl.setFixedWidth(64)
             time_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
             top.addWidget(time_lbl)
 
             type_lbl = QLabel(seg.get("footage_type_label", "🎬 Stock"))
-            type_lbl.setStyleSheet("background: #4FBF8B22; color: #4FBF8B; border: 1px solid #4FBF8B44; border-radius: 4px; padding: 2px 8px; font-size: 10px;")
+            type_lbl.setStyleSheet("background: #4FBF8B22; color: #4FBF8B; border: 1px solid #4FBF8B44; border-radius: 3px; padding: 2px 6px; font-size: 9px;")
             top.addWidget(type_lbl)
+
+            stage = seg.get("stage", "")
+            if stage:
+                STAGE_COLORS = {
+                    "hook": ("#FF6B6B", "🪝 Hook"),
+                    "setup": ("#FFA726", "⚙ Setup"),
+                    "build": ("#42A5F5", "📈 Build"),
+                    "climax": ("#AB47BC", "🔥 Climax"),
+                    "resolution": ("#66BB6A", "✅ Resolution"),
+                    "cta": ("#F5A623", "📢 CTA"),
+                    "content": ("#4FCF8B", "📝 Content"),
+                    "transition": ("#78909C", "↔ Transition"),
+                }
+                color, label = STAGE_COLORS.get(stage, ("#8B95A1", stage.title()))
+                stage_lbl = QLabel(label)
+                stage_lbl.setStyleSheet(f"background: {color}22; color: {color}; border: 1px solid {color}44; border-radius: 3px; padding: 2px 6px; font-size: 9px;")
+                top.addWidget(stage_lbl)
+
+            if seg.get("chapter"):
+                ch_lbl = QLabel(seg["chapter"])
+                ch_lbl.setStyleSheet("background: #9C27B022; color: #CE93D8; border: 1px solid #9C27B044; border-radius: 3px; padding: 2px 6px; font-size: 9px;")
+                top.addWidget(ch_lbl)
 
             top.addStretch()
 
             seg_lbl = QLabel(f"Segmen {i+1}")
-            seg_lbl.setStyleSheet("color: #8B95A1; font-size: 10px;")
+            seg_lbl.setStyleSheet("color: #8B95A1; font-size: 9px;")
             top.addWidget(seg_lbl)
             rl.addLayout(top)
 
             desc = QLabel(seg.get("footage_description", ""))
             desc.setWordWrap(True)
-            desc.setStyleSheet("color: #E8EAED; font-size: 11px; font-weight: 500;")
+            desc.setMaximumHeight(40)
+            desc.setStyleSheet("color: #E8EAED; font-size: 10px; line-height: 1.3;")
             rl.addWidget(desc)
 
-            script_seg = QLabel(f'"{seg.get("segment", "")[:80]}..."')
+            script_seg = QLabel(f'"{seg.get("segment", "")[:100]}..."')
             script_seg.setWordWrap(True)
-            script_seg.setStyleSheet("color: #5A6370; font-size: 10px; font-style: italic;")
+            script_seg.setMaximumHeight(28)
+            script_seg.setStyleSheet("color: #5A6370; font-size: 9px; font-style: italic;")
             rl.addWidget(script_seg)
 
             kw_row = QHBoxLayout()
             kw_row.setSpacing(4)
             kw_lbl = QLabel("Keywords:")
-            kw_lbl.setStyleSheet("color: #8B95A1; font-size: 10px;")
+            kw_lbl.setStyleSheet("color: #8B95A1; font-size: 9px;")
             kw_row.addWidget(kw_lbl)
 
             kw_text = ", ".join(seg.get("keywords_en", []))
-            kw_val = QLabel(kw_text[:120])
+            kw_val = QLabel(kw_text[:150])
             kw_val.setWordWrap(True)
-            kw_val.setStyleSheet("color: #E8A33D; font-size: 10px;")
+            kw_val.setStyleSheet("color: #F5A623; font-size: 9px;")
             kw_row.addWidget(kw_val, 1)
 
             copy_btn = QPushButton("📋")
-            copy_btn.setFixedSize(24, 24)
-            copy_btn.setStyleSheet("background: #2A3138; border: none; border-radius: 3px; font-size: 12px;")
+            copy_btn.setFixedSize(22, 22)
+            copy_btn.setStyleSheet("background: #2D2D30; border: none; border-radius: 3px; font-size: 10px;")
             all_kw = ", ".join(seg.get("keywords_en", []))
             copy_btn.clicked.connect(lambda _, k=all_kw: self._copy_text(k))
             kw_row.addWidget(copy_btn)
@@ -576,7 +710,7 @@ class TabVideo(QWidget):
             return
 
         self.search_btn.setEnabled(False)
-        self.search_btn.setText("  Searching...")
+        self.search_btn.setText("Searching...")
         self._s_spinner.start()
         self.progress.setVisible(True)
         self.status.setText(f"Mencari di {', '.join(plats)}...")
@@ -592,8 +726,22 @@ class TabVideo(QWidget):
         if results and "error" in results[0]:
             self.status.setText(f"[{plat}] {results[0]['error']}")
             return
-        r = self.grid.count() // 4
-        c = 0
+        max_row = 0
+        max_col = 0
+        for i in range(self.grid.count()):
+            item = self.grid.itemAt(i)
+            if item and item.widget():
+                r = self.grid.getItemPosition(i).row()
+                c = self.grid.getItemPosition(i).column()
+                if r > max_row or (r == max_row and c >= max_col):
+                    max_row = r
+                    max_col = c
+        if max_col >= 3:
+            r = max_row + 1
+            c = 0
+        else:
+            r = max_row
+            c = max_col + 1
         for v in results:
             if "error" in v:
                 continue
@@ -607,7 +755,7 @@ class TabVideo(QWidget):
 
     def _on_done(self, all_r):
         self.search_btn.setEnabled(True)
-        self.search_btn.setText("  Cari Video")
+        self.search_btn.setText("Cari Video")
         self._s_spinner.stop()
         self.progress.setVisible(False)
         total = sum(len(v) for v in all_r.values())
@@ -622,7 +770,7 @@ class TabVideo(QWidget):
 
     def _on_err(self, msg):
         self.search_btn.setEnabled(True)
-        self.search_btn.setText("  Cari Video")
+        self.search_btn.setText("Cari Video")
         self._s_spinner.stop()
         self.progress.setVisible(False)
         self.status.setText(f"Error: {msg}")
@@ -631,4 +779,8 @@ class TabVideo(QWidget):
         while self.grid.count():
             w = self.grid.takeAt(0).widget()
             if w:
+                if hasattr(w, 'cleanup'):
+                    w.cleanup()
                 w.deleteLater()
+        from PyQt6.QtWidgets import QApplication
+        QApplication.processEvents()

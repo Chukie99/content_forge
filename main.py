@@ -87,44 +87,46 @@ class MainWindow(QMainWindow):
         central = QWidget()
         self.setCentralWidget(central)
         layout = QVBoxLayout(central)
-        layout.setContentsMargins(10, 10, 10, 10)
-        layout.setSpacing(15)
+        layout.setContentsMargins(16, 16, 16, 16)
+        layout.setSpacing(12)
 
-        # ── Baris 1: Header ──
+        # ── Row 1: Header ──
         header = QFrame()
         header.setStyleSheet("""
             QFrame {
-                background: #1C2128;
-                border-bottom: 1px solid #2A3138;
+                background: #1A2330;
+                border: 1px solid #2D2D30;
+                border-radius: 4px;
             }
         """)
         header_layout = QHBoxLayout(header)
-        header_layout.setContentsMargins(12, 6, 12, 6)
+        header_layout.setContentsMargins(14, 8, 14, 8)
         header_layout.setSpacing(0)
 
         logo = QLabel("◆ ContentForge")
-        logo.setStyleSheet("color: #E8A33D; font-size: 13px; font-weight: 700; background: transparent; border: none;")
+        logo.setStyleSheet("color: #F5A623; font-size: 13px; font-weight: bold; background: transparent; border: none;")
         header_layout.addWidget(logo)
         layout.addWidget(header)
 
-        # ── Baris 2: Pipeline Stepper ──
+        # ── Row 2: Pipeline Stepper ──
         stepper_container = QFrame()
         stepper_container.setStyleSheet("""
             QFrame {
-                background: #1C2128;
-                border-bottom: 1px solid #2A3138;
+                background: #1A2330;
+                border: 1px solid #2D2D30;
+                border-radius: 4px;
             }
         """)
-        stepper_container.setMinimumHeight(80)
+        stepper_container.setFixedHeight(52)
         stepper_layout = QHBoxLayout(stepper_container)
-        stepper_layout.setContentsMargins(12, 8, 12, 10)
+        stepper_layout.setContentsMargins(12, 6, 12, 6)
         stepper_layout.setSpacing(0)
 
         self.stepper = PipelineStepper()
         stepper_layout.addWidget(self.stepper, 1)
         layout.addWidget(stepper_container)
 
-        # ── Baris 3: QStackedWidget ──
+        # ── Row 3: QStackedWidget ──
         self.stack = QStackedWidget()
 
         self.tab_topic = TabTopic()
@@ -163,16 +165,16 @@ class MainWindow(QMainWindow):
         self.setStatusBar(self._status_bar)
 
         self._provider_dot = QLabel()
-        self._provider_dot.setFixedSize(8, 8)
-        self._provider_dot.setStyleSheet("background: #3D4650; border-radius: 4px; margin-right: 6px;")
+        self._provider_dot.setFixedSize(6, 6)
+        self._provider_dot.setStyleSheet("background: #3D4650; border-radius: 3px; margin-right: 4px;")
         self._status_bar.addPermanentWidget(self._provider_dot)
 
         self._provider_status = QLabel("Provider: -")
-        self._provider_status.setStyleSheet("color: #8B95A1; font-size: 11px; padding-right: 12px;")
+        self._provider_status.setStyleSheet("color: #8B95A1; font-size: 11px; padding-right: 8px;")
         self._status_bar.addPermanentWidget(self._provider_status)
 
         self._api_status = QLabel("")
-        self._api_status.setStyleSheet("font-size: 11px; padding-right: 12px;")
+        self._api_status.setStyleSheet("font-size: 11px; padding-right: 8px;")
         self._status_bar.addPermanentWidget(self._api_status)
 
         self._status_bar.showMessage("Ready")
@@ -180,10 +182,10 @@ class MainWindow(QMainWindow):
     def _update_provider_status(self):
         if has_api_key():
             self._api_status.setText("● API Key")
-            self._api_status.setStyleSheet("color: #4FBF8B; font-size: 11px; padding-right: 12px;")
+            self._api_status.setStyleSheet("color: #4FBF8B; font-size: 11px; padding-right: 8px;")
         else:
             self._api_status.setText("● No API Key")
-            self._api_status.setStyleSheet("color: #E55A5A; font-size: 11px; padding-right: 12px;")
+            self._api_status.setStyleSheet("color: #E55A5A; font-size: 11px; padding-right: 8px;")
 
     def _connect_signals(self):
         self.tab_topic.topic_selected.connect(self._on_topic_selected)
@@ -200,12 +202,16 @@ class MainWindow(QMainWindow):
 
     def _on_tab_changed(self, index):
         if index == 2:
+            if not self.tab_script._topic_data:
+                return
             script_text = self.tab_script.script_edit.toPlainText()
             video_mode = self.tab_script._topic_data.get("video_mode", "shorts")
             self.tab_video.set_script_text(script_text, video_mode)
             if script_text.strip() and not self.tab_video.keyword_input.text().strip():
                 self.tab_video._auto_generate_keywords()
         elif index == 3:
+            if not self.tab_script._topic_data:
+                return
             script_text = self.tab_script.script_edit.toPlainText()
             topic = self.tab_script._topic_data
             self.tab_seo.set_data(topic, script_text)
@@ -229,13 +235,15 @@ class MainWindow(QMainWindow):
         if session.get("script_id"):
             from core.db import get_connection
             conn = get_connection()
-            conn.row_factory = sqlite3.Row
-            cursor = conn.cursor()
-            cursor.execute("SELECT content FROM scripts WHERE id = ?", (session["script_id"],))
-            row = cursor.fetchone()
-            conn.close()
-            if row:
-                self.tab_script.script_edit.setPlainText(dict(row).get("content", ""))
+            try:
+                conn.row_factory = sqlite3.Row
+                cursor = conn.cursor()
+                cursor.execute("SELECT content FROM scripts WHERE id = ?", (session["script_id"],))
+                row = cursor.fetchone()
+                if row:
+                    self.tab_script.script_edit.setPlainText(dict(row).get("content", ""))
+            finally:
+                conn.close()
 
         self._current_session_id = session["id"]
         self._switch_tab(0)
@@ -251,12 +259,14 @@ class MainWindow(QMainWindow):
         script_id = None
         if topic_id and script:
             conn = get_connection()
-            cursor = conn.cursor()
-            cursor.execute("SELECT id FROM scripts WHERE topic_id = ? ORDER BY id DESC LIMIT 1", (topic_id,))
-            row = cursor.fetchone()
-            conn.close()
-            if row:
-                script_id = row[0]
+            try:
+                cursor = conn.cursor()
+                cursor.execute("SELECT id FROM scripts WHERE topic_id = ? ORDER BY id DESC LIMIT 1", (topic_id,))
+                row = cursor.fetchone()
+                if row:
+                    script_id = row[0]
+            finally:
+                conn.close()
 
         seo_json = "{}"
         timeline_json = "[]"
@@ -283,11 +293,11 @@ class MainWindow(QMainWindow):
     def _on_provider_changed(self, provider):
         self._provider_status.setText(f"Provider: {provider}")
         if "OpenRouter" in provider:
-            self._provider_dot.setStyleSheet("background: #4FBF8B; border-radius: 4px; margin-right: 6px;")
+            self._provider_dot.setStyleSheet("background: #4FBF8B; border-radius: 3px; margin-right: 4px;")
         elif "Groq" in provider:
-            self._provider_dot.setStyleSheet("background: #E8A33D; border-radius: 4px; margin-right: 6px;")
+            self._provider_dot.setStyleSheet("background: #F5A623; border-radius: 3px; margin-right: 4px;")
         else:
-            self._provider_dot.setStyleSheet("background: #8B95A1; border-radius: 4px; margin-right: 6px;")
+            self._provider_dot.setStyleSheet("background: #8B95A1; border-radius: 3px; margin-right: 4px;")
 
     def _open_settings(self):
         from ui.settings_dialog import SettingsDialog

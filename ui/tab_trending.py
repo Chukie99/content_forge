@@ -51,34 +51,49 @@ class TabTrending(QWidget):
         self._init_ui()
 
     def _init_ui(self):
-        main = QVBoxLayout(self)
-        main.setContentsMargins(10, 8, 10, 10)
-        main.setSpacing(10)
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.setSpacing(0)
+
+        main_scroll = QScrollArea()
+        main_scroll.setWidgetResizable(True)
+        main_scroll.setFrameShape(QFrame.Shape.NoFrame)
+        main_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        main_scroll.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+
+        content = QWidget()
+        main = QVBoxLayout(content)
+        main.setContentsMargins(0, 0, 0, 0)
+        main.setSpacing(12)
 
         grp1 = QGroupBox("TRENDING TOPICS")
         g1 = QVBoxLayout(grp1)
         g1.setSpacing(6)
-        g1.setContentsMargins(10, 24, 10, 10)
+        g1.setContentsMargins(14, 12, 14, 12)
 
         r0 = QHBoxLayout()
+        r0.setSpacing(8)
         r0.addWidget(QLabel("Fokus (opsional):"))
         self.topic_input = QComboBox()
         self.topic_input.setEditable(True)
         self.topic_input.setPlaceholderText("Contoh: Teknologi, Kuliner, Komedi...")
         self.topic_input.setMinimumWidth(200)
+        self.topic_input.setFixedHeight(26)
         r0.addWidget(self.topic_input, 1)
         g1.addLayout(r0)
 
         main.addWidget(grp1)
 
         btn = QHBoxLayout()
+        btn.setSpacing(8)
         btn.addStretch()
-        self._spinner = Spinner(14, "#E8A33D")
+        self._spinner = Spinner(12, "#F5A623")
         self._spinner.hide()
         btn.addWidget(self._spinner)
-        self.gen_btn = QPushButton("  Fetch & Analyze Trending")
+        self.gen_btn = QPushButton("Fetch & Analyze Trending")
         self.gen_btn.setProperty("class", "primary")
         self.gen_btn.setFixedWidth(220)
+        self.gen_btn.setFixedHeight(28)
         self.gen_btn.clicked.connect(self._gen)
         btn.addWidget(self.gen_btn)
         main.addLayout(btn)
@@ -92,25 +107,16 @@ class TabTrending(QWidget):
         self.prov_lbl = QLabel("")
         main.addWidget(self.prov_lbl)
 
-        scroll = QScrollArea()
-        scroll.setWidgetResizable(True)
-        scroll.setFrameShape(QFrame.Shape.NoFrame)
-        rw = QWidget()
-        rl = QVBoxLayout(rw)
-        rl.setContentsMargins(0, 0, 0, 0)
-        rl.setSpacing(8)
-
         self.ideas_lay = QVBoxLayout()
-        self.ideas_lay.setSpacing(6)
-        rl.addLayout(self.ideas_lay)
+        self.ideas_lay.setSpacing(8)
+        main.addLayout(self.ideas_lay)
 
-        rl.addStretch()
-        scroll.setWidget(rw)
-        main.addWidget(scroll, 1)
+        main_scroll.setWidget(content)
+        outer.addWidget(main_scroll, 1)
 
     def _gen(self):
         self.gen_btn.setEnabled(False)
-        self.gen_btn.setText("  Analyzing...")
+        self.gen_btn.setText("Analyzing...")
         self._spinner.show()
         self.progress.setVisible(True)
 
@@ -122,7 +128,7 @@ class TabTrending(QWidget):
 
     def _on_done(self, ideas, prov):
         self.gen_btn.setEnabled(True)
-        self.gen_btn.setText("  Fetch & Analyze Trending")
+        self.gen_btn.setText("Fetch & Analyze Trending")
         self._spinner.stop()
         self.progress.setVisible(False)
         self.prov_lbl.setText(f"Provider: {prov}")
@@ -143,10 +149,10 @@ class TabTrending(QWidget):
     def _make_card(self, item):
         card = QFrame()
         card.setStyleSheet("""
-            QFrame { background: #1E2430; border: 1px solid #2A3138; border-radius: 6px; padding: 8px; }
+            QFrame { background: #1A2330; border: 1px solid #2D2D30; border-radius: 4px; padding: 10px; }
         """)
         lay = QVBoxLayout(card)
-        lay.setContentsMargins(8, 6, 8, 6)
+        lay.setContentsMargins(12, 10, 12, 10)
         lay.setSpacing(4)
 
         top = QHBoxLayout()
@@ -157,12 +163,12 @@ class TabTrending(QWidget):
         lay.addLayout(top)
 
         src = QLabel(f"Source: {item.get('source', '')}")
-        src.setStyleSheet("color: #8B95A1; font-size: 10px; background: transparent;")
+        src.setStyleSheet("color: #8B95A1; font-size: 9px; background: transparent;")
         lay.addWidget(src)
 
         summary = QLabel(item.get("summary", ""))
         summary.setWordWrap(True)
-        summary.setStyleSheet("font-size: 11px; background: transparent;")
+        summary.setStyleSheet("font-size: 10px; background: transparent;")
         lay.addWidget(summary)
 
         bottom = QHBoxLayout()
@@ -171,7 +177,7 @@ class TabTrending(QWidget):
         for label in [item.get("emotion_trigger", ""), item.get("angle", "")]:
             if label:
                 tag = QLabel(label)
-                tag.setStyleSheet("background: #2A3138; color: #8B95A1; border-radius: 3px; padding: 2px 6px; font-size: 10px;")
+                tag.setStyleSheet("background: #2D2D30; color: #8B95A1; border-radius: 3px; padding: 2px 5px; font-size: 9px;")
                 bottom.addWidget(tag)
         lay.addLayout(bottom)
 
@@ -179,7 +185,7 @@ class TabTrending(QWidget):
 
     def _on_err(self, msg):
         self.gen_btn.setEnabled(True)
-        self.gen_btn.setText("  Fetch & Analyze Trending")
+        self.gen_btn.setText("Fetch & Analyze Trending")
         self._spinner.stop()
         self.progress.setVisible(False)
         self.ideas_lay.addWidget(QLabel(f"Error: {msg}"))

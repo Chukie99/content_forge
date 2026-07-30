@@ -1,7 +1,7 @@
 from PyQt6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel,
     QComboBox, QPushButton, QTextEdit, QGroupBox, QFileDialog,
-    QMessageBox, QProgressBar, QFrame,
+    QMessageBox, QProgressBar, QFrame, QScrollArea,
 )
 from PyQt6.QtCore import Qt, QThread, pyqtSignal, QUrl
 from PyQt6.QtMultimedia import QMediaPlayer, QAudioOutput
@@ -66,15 +66,22 @@ class TTSWorker(QThread):
     finished = pyqtSignal(str)
     error = pyqtSignal(str)
 
-    def __init__(self, text, voice_id):
+    def __init__(self, text, voice_id, sample_path=None):
         super().__init__()
         self.text = text
         self.voice_id = voice_id
+        self.sample_path = sample_path
 
     def run(self):
         try:
-            from core.tts_engine import generate_voice_over
-            path, err = generate_voice_over(self.text, self.voice_id)
+            from core.tts_engine import generate_voice_over, generate_voice_clone, XTTS_VOICE_ID
+            if self.voice_id == XTTS_VOICE_ID:
+                if not self.sample_path:
+                    self.error.emit("Pilih file sample suara dulu buat voice cloning.")
+                    return
+                path, err = generate_voice_clone(self.text, self.sample_path)
+            else:
+                path, err = generate_voice_over(self.text, self.voice_id)
             if err:
                 self.error.emit(err)
             else:
@@ -89,27 +96,39 @@ class TabScript(QWidget):
         self._worker = None
         self._topic_data = {}
         self._init_ui()
+        self._load_voices()
 
     def _init_ui(self):
-        main = QVBoxLayout(self)
-        main.setContentsMargins(8, 8, 8, 8)
-        main.setSpacing(6)
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.setSpacing(0)
+
+        main_scroll = QScrollArea()
+        main_scroll.setWidgetResizable(True)
+        main_scroll.setFrameShape(QFrame.Shape.NoFrame)
+        main_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        main_scroll.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+
+        content = QWidget()
+        main = QVBoxLayout(content)
+        main.setContentsMargins(0, 0, 0, 0)
+        main.setSpacing(12)
 
         grp1 = QGroupBox("Topik Terpilih")
         g1 = QVBoxLayout(grp1)
-        g1.setSpacing(10)
-        g1.setContentsMargins(10, 8, 10, 10)
+        g1.setSpacing(4)
+        g1.setContentsMargins(14, 12, 14, 12)
 
         r1 = QHBoxLayout()
-        r1.setSpacing(12)
+        r1.setSpacing(8)
         r1.addWidget(QLabel("Judul:"))
         self.title_label = QLabel("-")
-        self.title_label.setStyleSheet("font-weight: 600;")
+        self.title_label.setStyleSheet("font-weight: bold;")
         r1.addWidget(self.title_label, 1)
         g1.addLayout(r1)
 
         r2 = QHBoxLayout()
-        r2.setSpacing(12)
+        r2.setSpacing(8)
         r2.addWidget(QLabel("Ringkasan:"))
         self.summary_label = QLabel("-")
         self.summary_label.setWordWrap(True)
@@ -117,7 +136,7 @@ class TabScript(QWidget):
         g1.addLayout(r2)
 
         r3 = QHBoxLayout()
-        r3.setSpacing(12)
+        r3.setSpacing(8)
         r3.addWidget(QLabel("Alasan:"))
         self.reason_label = QLabel("-")
         self.reason_label.setWordWrap(True)
@@ -125,7 +144,7 @@ class TabScript(QWidget):
         g1.addLayout(r3)
 
         r4 = QHBoxLayout()
-        r4.setSpacing(12)
+        r4.setSpacing(8)
         r4.addWidget(QLabel("Skor Viral:"))
         self.score_badge = Badge("C")
         r4.addWidget(self.score_badge)
@@ -136,23 +155,25 @@ class TabScript(QWidget):
 
         grp2 = QGroupBox("Gaya Penulisan")
         g2 = QVBoxLayout(grp2)
-        g2.setSpacing(10)
-        g2.setContentsMargins(10, 8, 10, 10)
+        g2.setSpacing(4)
+        g2.setContentsMargins(14, 12, 14, 12)
 
         r5 = QHBoxLayout()
-        r5.setSpacing(12)
+        r5.setSpacing(8)
         r5.addWidget(QLabel("Gaya:"))
         self.style_combo = QComboBox()
         self.style_combo.addItems(["Misteri", "Bersahabat", "Dramatis", "Edukatif", "Custom"])
         self.style_combo.setMinimumWidth(120)
+        self.style_combo.setFixedHeight(26)
         r5.addWidget(self.style_combo)
         r5.addStretch()
-        self._spinner = Spinner(14, "#E8A33D")
+        self._spinner = Spinner(12, "#F5A623")
         self._spinner.hide()
         r5.addWidget(self._spinner)
-        self.generate_btn = QPushButton("  Generate Script")
+        self.generate_btn = QPushButton("Generate Script")
         self.generate_btn.setProperty("class", "primary")
-        self.generate_btn.setFixedWidth(180)
+        self.generate_btn.setFixedWidth(160)
+        self.generate_btn.setFixedHeight(28)
         self.generate_btn.clicked.connect(self._on_generate)
         r5.addWidget(self.generate_btn)
         g2.addLayout(r5)
@@ -170,24 +191,24 @@ class TabScript(QWidget):
         grp3 = QGroupBox("Naskah")
         g3 = QVBoxLayout(grp3)
         g3.setSpacing(6)
-        g3.setContentsMargins(8, 4, 8, 8)
+        g3.setContentsMargins(14, 12, 14, 12)
 
         self.script_edit = QTextEdit()
         self.script_edit.setPlaceholderText("Naskah akan muncul di sini...")
+        self.script_edit.setMinimumHeight(100)
         self.script_edit.textChanged.connect(self._update_count)
         g3.addWidget(self.script_edit)
 
         info = QHBoxLayout()
+        info.setSpacing(12)
         self.char_label = QLabel("0 karakter")
-        self.char_label.setStyleSheet(style_mono(12, 500) + "color: #8B95A1;")
+        self.char_label.setStyleSheet(style_mono(11, 500) + "color: #8B95A1;")
         info.addWidget(self.char_label)
-        info.addSpacing(16)
         self.duration_label = QLabel("0:00")
-        self.duration_label.setStyleSheet(style_mono(12, 500) + "color: #E8A33D;")
+        self.duration_label.setStyleSheet(style_mono(11, 500) + "color: #F5A623;")
         info.addWidget(self.duration_label)
-        info.addSpacing(16)
         self.target_label = QLabel("Target: 60s")
-        self.target_label.setStyleSheet("color: #5A6370; font-size: 11px;")
+        self.target_label.setStyleSheet("color: #5A6370; font-size: 10px;")
         info.addWidget(self.target_label)
         info.addStretch()
         self.result_label = QLabel("")
@@ -201,14 +222,17 @@ class TabScript(QWidget):
         for text, cb in [("Copy", self._copy), ("Download .txt", self._download)]:
             b = QPushButton(text)
             b.setProperty("class", "secondary")
+            b.setFixedHeight(26)
             b.clicked.connect(cb)
             btns.addWidget(b)
         save_btn = QPushButton("Save Session")
         save_btn.setProperty("class", "secondary")
+        save_btn.setFixedHeight(26)
         save_btn.clicked.connect(self._save_session)
         btns.addWidget(save_btn)
         nxt = QPushButton("Lanjut Tahap 3  →")
         nxt.setProperty("class", "secondary")
+        nxt.setFixedHeight(26)
         nxt.clicked.connect(self._next)
         btns.addWidget(nxt)
         main.addLayout(btns)
@@ -216,7 +240,7 @@ class TabScript(QWidget):
         grp_translate = QGroupBox("Translate / Multi-Bahasa")
         gt = QVBoxLayout(grp_translate)
         gt.setSpacing(6)
-        gt.setContentsMargins(8, 4, 8, 8)
+        gt.setContentsMargins(14, 12, 14, 12)
 
         tr_row = QHBoxLayout()
         tr_row.setSpacing(8)
@@ -224,22 +248,25 @@ class TabScript(QWidget):
         for code, name in TARGET_LANGS:
             self.lang_combo.addItem(name, code)
         self.lang_combo.setMinimumWidth(160)
+        self.lang_combo.setFixedHeight(26)
         tr_row.addWidget(self.lang_combo)
         self.detect_btn = QPushButton("Auto Detect")
         self.detect_btn.setProperty("class", "secondary")
         self.detect_btn.setFixedWidth(100)
+        self.detect_btn.setFixedHeight(26)
         self.detect_btn.clicked.connect(self._detect_lang)
         tr_row.addWidget(self.detect_btn)
         self.translate_btn = QPushButton("Translate")
         self.translate_btn.setProperty("class", "primary")
         self.translate_btn.setFixedWidth(100)
+        self.translate_btn.setFixedHeight(26)
         self.translate_btn.clicked.connect(self._translate)
         tr_row.addWidget(self.translate_btn)
-        self._tr_spinner = Spinner(12, "#E8A33D")
+        self._tr_spinner = Spinner(10, "#F5A623")
         self._tr_spinner.hide()
         tr_row.addWidget(self._tr_spinner)
         self.lang_label = QLabel("")
-        self.lang_label.setStyleSheet("color: #8B95A1; font-size: 11px;")
+        self.lang_label.setStyleSheet("color: #8B95A1; font-size: 10px;")
         tr_row.addWidget(self.lang_label)
         tr_row.addStretch()
         gt.addLayout(tr_row)
@@ -249,57 +276,85 @@ class TabScript(QWidget):
         grp_tts = QGroupBox("Voice Over (TTS)")
         gt = QVBoxLayout(grp_tts)
         gt.setSpacing(6)
-        gt.setContentsMargins(8, 4, 8, 8)
+        gt.setContentsMargins(14, 12, 14, 12)
 
         tts_row = QHBoxLayout()
         tts_row.setSpacing(8)
         self.tts_voice_combo = QComboBox()
-        self.tts_voice_combo.setMinimumWidth(250)
-        tts_row.addWidget(self.tts_voice_combo)
+        self.tts_voice_combo.setMinimumWidth(260)
+        self.tts_voice_combo.setFixedHeight(26)
+        self.tts_voice_combo.currentIndexChanged.connect(self._on_voice_changed)
+        tts_row.addWidget(self.tts_voice_combo, 1)
         self.tts_btn = QPushButton("Generate Voice Over")
         self.tts_btn.setProperty("class", "primary")
         self.tts_btn.setFixedWidth(160)
+        self.tts_btn.setFixedHeight(26)
         self.tts_btn.clicked.connect(self._generate_tts)
         tts_row.addWidget(self.tts_btn)
-        self._tts_spinner = Spinner(12, "#E8A33D")
+        self._tts_spinner = Spinner(10, "#F5A623")
         self._tts_spinner.hide()
         tts_row.addWidget(self._tts_spinner)
-        tts_row.addStretch()
         gt.addLayout(tts_row)
+
+        self._sample_row = QWidget()
+        sample_lay = QHBoxLayout(self._sample_row)
+        sample_lay.setContentsMargins(0, 0, 0, 0)
+        sample_lay.setSpacing(8)
+        self._sample_lbl = QLabel("Sample Suara:")
+        self._sample_lbl.setStyleSheet("font-size: 10px; color: #8B95A1; background: transparent;")
+        sample_lay.addWidget(self._sample_lbl)
+        self._sample_path_label = QLabel("Belum ada sample")
+        self._sample_path_label.setStyleSheet("font-size: 10px; color: #5A6370; background: transparent;")
+        sample_lay.addWidget(self._sample_path_label, 1)
+        self._load_sample_btn = QPushButton("Load Sample (.wav/.mp3)")
+        self._load_sample_btn.setProperty("class", "secondary")
+        self._load_sample_btn.setFixedWidth(160)
+        self._load_sample_btn.setFixedHeight(24)
+        self._load_sample_btn.clicked.connect(self._load_voice_sample)
+        sample_lay.addWidget(self._load_sample_btn)
+        self._sample_row.setVisible(False)
+        gt.addWidget(self._sample_row)
 
         tts_player_row = QHBoxLayout()
         tts_player_row.setSpacing(8)
         self.tts_play_btn = QPushButton("▶ Play")
         self.tts_play_btn.setProperty("class", "secondary")
-        self.tts_play_btn.setFixedWidth(80)
+        self.tts_play_btn.setFixedWidth(68)
+        self.tts_play_btn.setFixedHeight(26)
         self.tts_play_btn.setEnabled(False)
         self.tts_play_btn.clicked.connect(self._play_tts)
         tts_player_row.addWidget(self.tts_play_btn)
         self.tts_stop_btn = QPushButton("■ Stop")
         self.tts_stop_btn.setProperty("class", "secondary")
-        self.tts_stop_btn.setFixedWidth(80)
+        self.tts_stop_btn.setFixedWidth(68)
+        self.tts_stop_btn.setFixedHeight(26)
         self.tts_stop_btn.setEnabled(False)
         self.tts_stop_btn.clicked.connect(self._stop_tts)
         tts_player_row.addWidget(self.tts_stop_btn)
         self.tts_save_btn = QPushButton("Save Audio As...")
         self.tts_save_btn.setProperty("class", "secondary")
-        self.tts_save_btn.setFixedWidth(130)
+        self.tts_save_btn.setFixedWidth(110)
+        self.tts_save_btn.setFixedHeight(26)
         self.tts_save_btn.setEnabled(False)
         self.tts_save_btn.clicked.connect(self._save_tts)
         tts_player_row.addWidget(self.tts_save_btn)
         tts_player_row.addStretch()
         self.tts_status = QLabel("")
-        self.tts_status.setStyleSheet("color: #8B95A1; font-size: 11px; background: transparent;")
+        self.tts_status.setStyleSheet("color: #8B95A1; font-size: 10px; background: transparent;")
         tts_player_row.addWidget(self.tts_status)
         gt.addLayout(tts_player_row)
 
         self._tts_path = None
+        self._voice_sample_path = None
         self._audio_output = QAudioOutput()
         self._audio_output.setVolume(1.0)
         self._player = QMediaPlayer()
         self._player.setAudioOutput(self._audio_output)
 
         main.addWidget(grp_tts)
+
+        main_scroll.setWidget(content)
+        outer.addWidget(main_scroll, 1)
 
     def set_topic(self, topic):
         self._topic_data = topic
@@ -314,7 +369,7 @@ class TabScript(QWidget):
             QMessageBox.warning(self, "Peringatan", "Pilih topik dari Tahap 1.")
             return
         self.generate_btn.setEnabled(False)
-        self.generate_btn.setText("  Generating...")
+        self.generate_btn.setText("Generating...")
         self._spinner.start()
         self.progress_bar.setVisible(True)
 
@@ -324,7 +379,7 @@ class TabScript(QWidget):
             custom, ok = QInputDialog.getText(self, "Custom", "Instruksi gaya:")
             if not ok:
                 self.generate_btn.setEnabled(True)
-                self.generate_btn.setText("  Generate Script")
+                self.generate_btn.setText("Generate Script")
                 self._spinner.stop()
                 self.progress_bar.setVisible(False)
                 return
@@ -341,7 +396,7 @@ class TabScript(QWidget):
 
     def _on_done(self, script, provider):
         self.generate_btn.setEnabled(True)
-        self.generate_btn.setText("  Generate Script")
+        self.generate_btn.setText("Generate Script")
         self._spinner.stop()
         self.progress_bar.setVisible(False)
         self.script_edit.setPlainText(script)
@@ -351,13 +406,15 @@ class TabScript(QWidget):
         if tid:
             save_script_to_db(tid, self.style_combo.currentText(), script)
         self._notify(provider)
+        self._worker = None
 
     def _on_err(self, msg):
         self.generate_btn.setEnabled(True)
-        self.generate_btn.setText("  Generate Script")
+        self.generate_btn.setText("Generate Script")
         self._spinner.stop()
         self.progress_bar.setVisible(False)
         QMessageBox.critical(self, "Error", msg)
+        self._worker = None
 
     def _update_count(self):
         text = self.script_edit.toPlainText()
@@ -374,19 +431,19 @@ class TabScript(QWidget):
         if video_mode == "long":
             self.target_label.setText("Target: 8-15+ min")
             if n > 10000:
-                self.char_label.setStyleSheet(style_mono(12, 700) + "color: #E8A33D;")
+                self.char_label.setStyleSheet(style_mono(11, 700) + "color: #F5A623;")
             elif n > 5000:
-                self.char_label.setStyleSheet(style_mono(12, 500) + "color: #4FBF8B;")
+                self.char_label.setStyleSheet(style_mono(11, 500) + "color: #4FBF8B;")
             else:
-                self.char_label.setStyleSheet(style_mono(12, 500) + "color: #8B95A1;")
+                self.char_label.setStyleSheet(style_mono(11, 500) + "color: #8B95A1;")
         else:
             self.target_label.setText("Target: 60s")
             if n > 3000:
-                self.char_label.setStyleSheet(style_mono(12, 700) + "color: #E8A33D;")
+                self.char_label.setStyleSheet(style_mono(11, 700) + "color: #F5A623;")
             elif n > 2000:
-                self.char_label.setStyleSheet(style_mono(12, 500) + "color: #4FBF8B;")
+                self.char_label.setStyleSheet(style_mono(11, 500) + "color: #4FBF8B;")
             else:
-                self.char_label.setStyleSheet(style_mono(12, 500) + "color: #8B95A1;")
+                self.char_label.setStyleSheet(style_mono(11, 500) + "color: #8B95A1;")
 
     def _copy(self):
         t = self.script_edit.toPlainText()
@@ -453,11 +510,13 @@ class TabScript(QWidget):
             if self.lang_combo.itemData(i) == lang:
                 self.lang_combo.setCurrentIndex(i)
                 break
+        self._detect_worker = None
 
     def _on_detect_error(self, msg):
         self.detect_btn.setEnabled(True)
         self._tr_spinner.hide()
         self.lang_label.setText(f"Error: {msg}")
+        self._detect_worker = None
 
     def _translate(self):
         text = self.script_edit.toPlainText()
@@ -480,12 +539,14 @@ class TabScript(QWidget):
         self.script_edit.setPlainText(result)
         self.result_label.setText(f"✓ Translated ({provider})")
         self._update_count()
+        self._tr_worker = None
 
     def _on_translate_err(self, msg):
         self.translate_btn.setEnabled(True)
         self.translate_btn.setText("Translate")
         self._tr_spinner.hide()
         QMessageBox.critical(self, "Translation Error", msg)
+        self._tr_worker = None
 
     def _load_voices(self):
         from core.tts_engine import get_all_voices
@@ -493,6 +554,23 @@ class TabScript(QWidget):
         self.tts_voice_combo.clear()
         for voice_id, label in voices:
             self.tts_voice_combo.addItem(label, voice_id)
+
+    def _on_voice_changed(self, index):
+        from core.tts_engine import XTTS_VOICE_ID
+        voice_id = self.tts_voice_combo.currentData()
+        self._sample_row.setVisible(voice_id == XTTS_VOICE_ID)
+
+    def _load_voice_sample(self):
+        from PyQt6.QtWidgets import QFileDialog
+        path, _ = QFileDialog.getOpenFileName(
+            self, "Pilih Sample Suara", "",
+            "Audio (*.wav *.mp3 *.ogg *.flac);;All Files (*)"
+        )
+        if path:
+            self._voice_sample_path = path
+            name = path.rsplit("/", 1)[-1].rsplit("\\", 1)[-1]
+            self._sample_path_label.setText(f"✓ {name}")
+            self._sample_path_label.setStyleSheet("font-size: 10px; color: #4FBF8B; background: transparent;")
 
     def _generate_tts(self):
         text = self.script_edit.toPlainText()
@@ -508,7 +586,7 @@ class TabScript(QWidget):
         self._tts_spinner.show()
         self.tts_status.setText("Generating voice over...")
 
-        self._tts_worker = TTSWorker(text, voice_id)
+        self._tts_worker = TTSWorker(text, voice_id, self._voice_sample_path)
         self._tts_worker.finished.connect(self._on_tts_done)
         self._tts_worker.error.connect(self._on_tts_err)
         self._tts_worker.start()
@@ -522,12 +600,14 @@ class TabScript(QWidget):
         self.tts_stop_btn.setEnabled(True)
         self.tts_save_btn.setEnabled(True)
         self.tts_status.setText("✓ Voice over generated")
+        self._tts_worker = None
 
     def _on_tts_err(self, msg):
         self.tts_btn.setEnabled(True)
         self.tts_btn.setText("Generate Voice Over")
         self._tts_spinner.hide()
         self.tts_status.setText(f"Error: {msg}")
+        self._tts_worker = None
 
     def _play_tts(self):
         if not self._tts_path:

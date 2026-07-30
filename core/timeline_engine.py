@@ -2,34 +2,60 @@ import json
 import re
 from core.ai_client import chat_completion
 
-SYSTEM_PROMPT = """You are a video editor assistant. Your job is to create a FOOTAGE TIMELINE for a video script.
+SYSTEM_PROMPT = """You are a professional video editor assistant specializing in SHORT-FORM videos (TikTok, YouTube Shorts, Instagram Reels).
 
-Split the script into 4-6 segments. For each segment, suggest:
-1. What footage/visual to show
-2. Search keywords to find that footage
-3. Estimated duration in seconds
+Your job is to create a detailed FOOTAGE TIMELINE that covers the ENTIRE script with proper video storytelling structure.
+
+EVERY short-form video MUST follow this storytelling arc:
+1. HOOK (0-3 sec) — The very first frame must grab attention. Suggest shocking visuals, bold text overlay, or dramatic footage.
+2. PROBLEM/SETUP (3-10 sec) — Establish context. What is this video about? Show relatable scenes.
+3. BUILD-UP (10-30 sec) — Main content. Show evidence, examples, data, comparisons. Multiple segments here.
+4. CLIMAX/TWIST (30-45 sec) — The most impactful moment. Reveal, transformation, or surprising result.
+5. RESOLUTION (45-55 sec) — Wrap up the story. Show the outcome or lesson.
+6. CTA (55-60 sec) — Call to action. Remind, subscribe, or leave a thought-provoking question.
+
+Split the script into 8-15 segments minimum. More segments = better footage coverage.
+
+For EACH segment, provide:
+- The exact text from the script this segment covers
+- Specific VISUAL description (what the viewer SEES on screen, not what is said)
+- English keywords for stock footage search
+- Estimated duration in seconds
+- Footage type (stock footage, b-roll, text overlay, animation, screenshot, real footage)
 
 RULES:
-- Each segment should be 2-5 sentences or ~10-20 seconds of voice-over
-- Footage suggestions should be SPECIFIC and VISUAL (what the viewer SEES, not what is said)
-- Keywords should be in ENGLISH for better stock footage search
-- Include both literal and conceptual visual suggestions
+- Each segment should cover 1-3 sentences of voice-over (~3-10 seconds)
+- Include BOTH literal visuals (what is literally described) AND conceptual visuals (metaphors, mood shots)
+- Keywords MUST be in English for better stock footage search results
+- Be SPECIFIC: "person counting money at desk" is better than "money scene"
+- Cover the ENTIRE script from start to finish — do NOT skip any part
 
 Output ONLY a JSON array. Nothing else.
 
 Example:
 [
   {
-    "segment": "First 1-2 sentences of the script",
-    "duration_sec": 12,
-    "footage_description": "What to show on screen",
-    "keywords_en": ["money transfer", "bank account notification", "shocked person"],
-    "keywords_id": ["transfer uang", "notifikasi bank", "orang kaget"],
-    "footage_type": "stock footage"
+    "segment": "Lo tau gak ternyata 90% orang Indonesia gak tau fakta ini...",
+    "duration_sec": 3,
+    "footage_description": "Close-up of shocked person looking at phone screen with dramatic lighting, zoom-in effect",
+    "keywords_en": ["shocked person phone", "dramatic reveal", "surprise reaction close up"],
+    "keywords_id": ["orang kaget lihat hp", "pengungkapan dramatis"],
+    "footage_type": "stock footage",
+    "stage": "hook"
+  },
+  {
+    "segment": "Bayangin kamu bangun pagi...",
+    "duration_sec": 5,
+    "footage_description": "Morning routine montage: alarm clock, sunrise through window, person stretching in bed",
+    "keywords_en": ["morning routine", "sunrise window", "waking up alarm clock"],
+    "keywords_id": ["rutinitas pagi", "matahari terbit"],
+    "footage_type": "b-roll",
+    "stage": "setup"
   }
 ]
 
 footage_type must be one of: "stock footage", "b-roll", "text overlay", "animation", "screenshot", "real footage"
+stage must be one of: "hook", "setup", "build", "climax", "resolution", "cta"
 """
 
 FOOTAGE_TYPE_MAP = {
@@ -41,18 +67,40 @@ FOOTAGE_TYPE_MAP = {
     "real footage": "📹 Real",
 }
 
-LONG_FORM_SYSTEM_PROMPT = """You are a video editor assistant for LONG-FORM YouTube videos (8-15+ minutes).
-Your job is to create a FOOTAGE TIMELINE grouped by CHAPTERS.
+LONG_FORM_SYSTEM_PROMPT = """You are a professional video editor assistant for LONG-FORM YouTube videos (8-15+ minutes).
 
-The script will have [CHAPTER X: Title] markers. Create segments for each chapter.
+Your job is to create a detailed FOOTAGE TIMELINE grouped by CHAPTERS, covering the ENTIRE script.
+
+The script will have markers like [HOOK], [INTRO], [CHAPTER 1: Title], [CHAPTER 2: Title], ..., [OUTRO & CTA].
+
+EVERY chapter MUST follow this internal structure:
+1. CHAPTER HOOK (5-10 sec) — Open the chapter with a attention-grabbing visual or question
+2. CONTENT BLOCKS (15-45 sec each) — Main content segments, 3-6 per chapter
+3. TRANSITION (3-5 sec) — Visual transition to next chapter
+
+For the OVERALL video:
+- HOOK (0-5 sec) — First frame must be attention-grabbing
+- INTRO (5-15 sec) — Set expectations, show what will be covered
+- CHAPTERS — Each chapter broken into multiple segments
+- OUTRO & CTA (15-30 sec) — Wrap up and call to action
+
+Split the ENTIRE script into segments. Each chapter should have 4-8 segments minimum.
+
+For EACH segment, provide:
+- The exact text from the script this segment covers
+- Specific VISUAL description (what the viewer SEES on screen)
+- English keywords for stock footage search
+- Estimated duration in seconds
+- Footage type
+- Which chapter it belongs to
 
 RULES:
-- Group segments by chapter
-- Each chapter should have 3-6 segments
-- Each segment should be 15-45 seconds of voice-over
-- Footage suggestions should be SPECIFIC and VISUAL
-- Keywords should be in ENGLISH for better stock footage search
-- Estimate total chapter duration
+- Each segment should cover 1-3 sentences (~5-20 seconds)
+- Include BOTH literal AND conceptual visual suggestions
+- Keywords MUST be in English
+- Be SPECIFIC with footage descriptions
+- Cover the ENTIRE script — do NOT skip any chapter or section
+- Group segments by chapter_index (0=hook/intro, 1=chapter1, 2=chapter2, etc.)
 
 Output ONLY a JSON array. Nothing else.
 
@@ -61,16 +109,29 @@ Example:
   {
     "chapter": "Hook & Intro",
     "chapter_index": 0,
-    "segment": "Opening hook sentences",
-    "duration_sec": 15,
-    "footage_description": "What to show on screen",
-    "keywords_en": ["dramatic opening", "attention grabber"],
-    "keywords_id": ["pembukaan dramatis"],
-    "footage_type": "stock footage"
+    "segment": "Opening hook text from script",
+    "duration_sec": 5,
+    "footage_description": "Dramatic aerial shot of city skyline at golden hour, slowly zooming in",
+    "keywords_en": ["city skyline golden hour", "aerial city shot", "dramatic opening"],
+    "keywords_id": ["langit kota senja"],
+    "footage_type": "stock footage",
+    "stage": "hook"
+  },
+  {
+    "chapter": "Chapter 1: Sejarah",
+    "chapter_index": 1,
+    "segment": "Content from chapter 1",
+    "duration_sec": 20,
+    "footage_description": "Black and white historical footage with film grain effect",
+    "keywords_en": ["historical footage", "vintage film", "old documentary"],
+    "keywords_id": ["footage sejarah"],
+    "footage_type": "stock footage",
+    "stage": "content"
   }
 ]
 
 footage_type must be one of: "stock footage", "b-roll", "text overlay", "animation", "screenshot", "real footage"
+stage must be one of: "hook", "content", "transition", "cta"
 """
 
 
@@ -107,6 +168,7 @@ def _parse_timeline(raw: str) -> list[dict]:
         item.setdefault("footage_type", "stock footage")
         item.setdefault("chapter", "")
         item.setdefault("chapter_index", 0)
+        item.setdefault("stage", "content")
 
         if not isinstance(item["keywords_en"], list):
             item["keywords_en"] = []
@@ -127,16 +189,19 @@ def generate_timeline(script_text: str, video_mode: str = "shorts") -> tuple[lis
     if video_mode == "long":
         system = LONG_FORM_SYSTEM_PROMPT
         user_prompt = (
-            f"Create a footage timeline for this LONG-FORM YouTube script:\n\n"
+            f"Create a DETAILED footage timeline for this LONG-FORM YouTube script:\n\n"
             f"{script_text[:6000]}\n\n"
-            f"Group segments by chapter. 3-6 segments per chapter."
+            f"Break down EVERY chapter into 4-8 segments. Total should be 20-40 segments. "
+            f"Cover the ENTIRE script from start to finish."
         )
     else:
         system = SYSTEM_PROMPT
         user_prompt = (
-            f"Create a footage timeline for this video script:\n\n"
-            f"{script_text[:3000]}\n\n"
-            f"Split into 4-6 segments with footage suggestions for each."
+            f"Create a DETAILED footage timeline for this short-form video script:\n\n"
+            f"{script_text[:4000]}\n\n"
+            f"Split into 8-15 segments with footage suggestions for EACH part. "
+            f"Follow the storytelling arc: hook → setup → build-up → climax → resolution → CTA. "
+            f"Cover the ENTIRE script from first word to last word."
         )
 
     raw, provider, error = chat_completion(system, user_prompt, temperature=0.4)

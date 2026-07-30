@@ -147,52 +147,52 @@ def scrape_tiktok(query: str, max_results: int = 10) -> list[dict]:
     try:
         with sync_playwright() as p:
             browser = p.chromium.launch(headless=True)
-            context = browser.new_context(
-                user_agent=random.choice(USER_AGENTS),
-                viewport={"width": 1280, "height": 720},
-            )
-            page = context.new_page()
             try:
-                page.goto(search_url, timeout=REQUEST_TIMEOUT * 1000)
-            except Exception as e:
-                browser.close()
-                return [{"error": f"TikTok: Gagal memuat halaman ({e}). Fitur ini bergantung pada struktur website pihak ketiga dan bisa gagal sewaktu-waktu.", "platform": "TikTok"}]
-
-            _random_delay()
-            page.wait_for_timeout(3000)
-
-            container_sel = sel.get("video_container", "div")
-            containers = page.query_selector_all(container_sel)
-
-            for container in containers[:max_results]:
+                context = browser.new_context(
+                    user_agent=random.choice(USER_AGENTS),
+                    viewport={"width": 1280, "height": 720},
+                )
+                page = context.new_page()
                 try:
-                    title_el = container.query_selector(sel.get("title", "span"))
-                    title = title_el.inner_text() if title_el else ""
+                    page.goto(search_url, timeout=REQUEST_TIMEOUT * 1000)
+                except Exception as e:
+                    return [{"error": f"TikTok: Gagal memuat halaman ({e}). Fitur ini bergantung pada struktur website pihak ketiga dan bisa gagal sewaktu-waktu.", "platform": "TikTok"}]
 
-                    url_el = container.query_selector(sel.get("url", "a"))
-                    url = url_el.get_attribute(sel.get("url_attr", "href")) if url_el else ""
-                    if url and not url.startswith("http"):
-                        url = base_url + url
+                _random_delay()
+                page.wait_for_timeout(3000)
 
-                    author_el = container.query_selector(sel.get("author", "span"))
-                    channel = author_el.inner_text() if author_el else ""
+                container_sel = sel.get("video_container", "div")
+                containers = page.query_selector_all(container_sel)
 
-                    thumb_el = container.query_selector(sel.get("thumbnail", "img"))
-                    thumbnail = thumb_el.get_attribute(sel.get("thumbnail_attr", "src")) if thumb_el else ""
+                for container in containers[:max_results]:
+                    try:
+                        title_el = container.query_selector(sel.get("title", "span"))
+                        title = title_el.inner_text() if title_el else ""
 
-                    results.append({
-                        "platform": "TikTok",
-                        "title": title,
-                        "url": url,
-                        "channel": channel,
-                        "thumbnail": thumbnail,
-                        "views": None,
-                        "duration": "",
-                    })
-                except Exception:
-                    continue
+                        url_el = container.query_selector(sel.get("url", "a"))
+                        url = url_el.get_attribute(sel.get("url_attr", "href")) if url_el else ""
+                        if url and not url.startswith("http"):
+                            url = base_url + url
 
-            browser.close()
+                        author_el = container.query_selector(sel.get("author", "span"))
+                        channel = author_el.inner_text() if author_el else ""
+
+                        thumb_el = container.query_selector(sel.get("thumbnail", "img"))
+                        thumbnail = thumb_el.get_attribute(sel.get("thumbnail_attr", "src")) if thumb_el else ""
+
+                        results.append({
+                            "platform": "TikTok",
+                            "title": title,
+                            "url": url,
+                            "channel": channel,
+                            "thumbnail": thumbnail,
+                            "views": None,
+                            "duration": "",
+                        })
+                    except Exception:
+                        continue
+            finally:
+                browser.close()
 
     except Exception as e:
         return [{"error": f"TikTok scraping gagal: {str(e)}. Fitur ini bergantung pada struktur website pihak ketiga dan bisa gagal sewaktu-waktu.", "platform": "TikTok"}]
@@ -223,48 +223,48 @@ def scrape_instagram(query: str, max_results: int = 10) -> list[dict]:
     try:
         with sync_playwright() as p:
             browser = p.chromium.launch(headless=True)
-            context = browser.new_context(
-                user_agent=random.choice(USER_AGENTS),
-                viewport={"width": 1280, "height": 720},
-            )
-            page = context.new_page()
             try:
-                page.goto(search_url, timeout=REQUEST_TIMEOUT * 1000)
-            except Exception as e:
-                browser.close()
-                return [{"error": f"Instagram: Gagal memuat halaman ({e}). Fitur ini bergantung pada struktur website pihak ketiga dan bisa gagal sewaktu-waktu.", "platform": "Instagram"}]
-
-            _random_delay()
-            page.wait_for_timeout(3000)
-
-            container_sel = sel.get("video_container", "article div div div div a")
-            containers = page.query_selector_all(container_sel)
-
-            for container in containers[:max_results]:
+                context = browser.new_context(
+                    user_agent=random.choice(USER_AGENTS),
+                    viewport={"width": 1280, "height": 720},
+                )
+                page = context.new_page()
                 try:
-                    title_el = container.query_selector(sel.get("title", "span"))
-                    title = title_el.inner_text() if title_el else ""
+                    page.goto(search_url, timeout=REQUEST_TIMEOUT * 1000)
+                except Exception as e:
+                    return [{"error": f"Instagram: Gagal memuat halaman ({e}). Fitur ini bergantung pada struktur website pihak ketiga dan bisa gagal sewaktu-waktu.", "platform": "Instagram"}]
 
-                    url = container.get_attribute(sel.get("url_attr", "href")) or ""
-                    if url and not url.startswith("http"):
-                        url = base_url + url
+                _random_delay()
+                page.wait_for_timeout(3000)
 
-                    thumb_el = container.query_selector(sel.get("thumbnail", "img"))
-                    thumbnail = thumb_el.get_attribute(sel.get("thumbnail_attr", "src")) if thumb_el else ""
+                container_sel = sel.get("video_container", "article div div div div a")
+                containers = page.query_selector_all(container_sel)
 
-                    results.append({
-                        "platform": "Instagram",
-                        "title": title,
-                        "url": url,
-                        "channel": "",
-                        "thumbnail": thumbnail,
-                        "views": None,
-                        "duration": "",
-                    })
-                except Exception:
-                    continue
+                for container in containers[:max_results]:
+                    try:
+                        title_el = container.query_selector(sel.get("title", "span"))
+                        title = title_el.inner_text() if title_el else ""
 
-            browser.close()
+                        url = container.get_attribute(sel.get("url_attr", "href")) or ""
+                        if url and not url.startswith("http"):
+                            url = base_url + url
+
+                        thumb_el = container.query_selector(sel.get("thumbnail", "img"))
+                        thumbnail = thumb_el.get_attribute(sel.get("thumbnail_attr", "src")) if thumb_el else ""
+
+                        results.append({
+                            "platform": "Instagram",
+                            "title": title,
+                            "url": url,
+                            "channel": "",
+                            "thumbnail": thumbnail,
+                            "views": None,
+                            "duration": "",
+                        })
+                    except Exception:
+                        continue
+            finally:
+                browser.close()
 
     except Exception as e:
         return [{"error": f"Instagram scraping gagal: {str(e)}. Fitur ini bergantung pada struktur website pihak ketiga dan bisa gagal sewaktu-waktu.", "platform": "Instagram"}]

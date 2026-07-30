@@ -3,7 +3,7 @@ from PyQt6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QComboBox,
     QPushButton, QTableWidget, QTableWidgetItem, QHeaderView,
     QSpinBox, QGroupBox, QProgressBar, QMessageBox, QFrame,
-    QCheckBox,
+    QCheckBox, QScrollArea,
 )
 from PyQt6.QtCore import Qt, QThread, pyqtSignal
 
@@ -20,7 +20,7 @@ class BatchGenerateWorker(QThread):
     item_error = pyqtSignal(int, str)
     finished = pyqtSignal()
 
-    def __init__(self, tasks, mode, language, categories, audience, count, style):
+    def __init__(self, tasks, mode, language, categories, audience, count, style, video_mode="shorts"):
         super().__init__()
         self.tasks = tasks
         self.mode = mode
@@ -29,6 +29,7 @@ class BatchGenerateWorker(QThread):
         self.audience = audience
         self.count = count
         self.style = style
+        self.video_mode = video_mode
         self._stop = False
 
     def stop(self):
@@ -55,12 +56,16 @@ class BatchGenerateWorker(QThread):
 
             elif task["type"] == "script":
                 topic = task.get("topic", {})
+                if not topic or not topic.get("title"):
+                    self.item_error.emit(idx, "Topic data tidak tersedia")
+                    continue
                 try:
                     script_text, provider, error = generate_script(
                         topic.get("title", ""),
                         topic.get("summary", ""),
                         topic.get("reason", ""),
                         self.style,
+                        video_mode=self.video_mode,
                     )
                     if error and not script_text:
                         self.item_error.emit(idx, error)
@@ -102,45 +107,61 @@ class TabBatch(QWidget):
         self._init_ui()
 
     def _init_ui(self):
-        main = QVBoxLayout(self)
-        main.setContentsMargins(8, 8, 8, 8)
-        main.setSpacing(6)
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.setSpacing(0)
+
+        main_scroll = QScrollArea()
+        main_scroll.setWidgetResizable(True)
+        main_scroll.setFrameShape(QFrame.Shape.NoFrame)
+        main_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        main_scroll.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+
+        content = QWidget()
+        main = QVBoxLayout(content)
+        main.setContentsMargins(0, 0, 0, 0)
+        main.setSpacing(12)
 
         grp_params = QGroupBox("Batch Generation Parameters")
         pg = QVBoxLayout(grp_params)
-        pg.setSpacing(8)
-        pg.setContentsMargins(10, 8, 10, 10)
+        pg.setSpacing(6)
+        pg.setContentsMargins(14, 12, 14, 12)
 
         r1 = QHBoxLayout()
-        r1.setSpacing(12)
+        r1.setSpacing(8)
         r1.addWidget(QLabel("Mode:"))
         self.mode_combo = QComboBox()
         self.mode_combo.addItems(["Trending", "Evergreen"])
+        self.mode_combo.setFixedHeight(26)
         r1.addWidget(self.mode_combo)
         r1.addWidget(QLabel("Jumlah Topik:"))
         self.count_spin = QSpinBox()
         self.count_spin.setRange(1, 20)
         self.count_spin.setValue(5)
+        self.count_spin.setFixedHeight(26)
         r1.addWidget(self.count_spin)
         r1.addWidget(QLabel("Gaya Script:"))
         self.style_combo = QComboBox()
         self.style_combo.addItems(["Misteri", "Bersahabat", "Dramatis", "Edukatif"])
+        self.style_combo.setFixedHeight(26)
         r1.addWidget(self.style_combo)
         r1.addStretch()
         pg.addLayout(r1)
 
         r2 = QHBoxLayout()
-        r2.setSpacing(12)
+        r2.setSpacing(8)
         r2.addWidget(QLabel("Kategori:"))
         self.cat_combo = QComboBox()
         self.cat_combo.setEditable(True)
         self.cat_combo.setMinimumWidth(200)
+        self.cat_combo.setFixedHeight(26)
         r2.addWidget(self.cat_combo, 1)
         r2.addWidget(QLabel("Target:"))
         self.audience_combo = QComboBox()
         self.audience_combo.addItems([
             "Semua Umur", "Remaja (13-18)", "Dewasa Muda (19-30)", "Dewasa (31-45)",
         ])
+        self.audience_combo.setFixedHeight(26)
         r2.addWidget(self.audience_combo)
         r2.addStretch()
         pg.addLayout(r2)
@@ -152,18 +173,21 @@ class TabBatch(QWidget):
         main.addWidget(grp_params)
 
         btn_row = QHBoxLayout()
+        btn_row.setSpacing(8)
         btn_row.addStretch()
-        self._spinner = Spinner(14, "#E8A33D")
+        self._spinner = Spinner(12, "#F5A623")
         self._spinner.hide()
         btn_row.addWidget(self._spinner)
-        self.start_btn = QPushButton("  Start Batch Generation")
+        self.start_btn = QPushButton("Start Batch Generation")
         self.start_btn.setProperty("class", "primary")
         self.start_btn.setFixedWidth(200)
+        self.start_btn.setFixedHeight(28)
         self.start_btn.clicked.connect(self._start_batch)
         btn_row.addWidget(self.start_btn)
-        self.stop_btn = QPushButton("  Stop")
+        self.stop_btn = QPushButton("Stop")
         self.stop_btn.setProperty("class", "secondary")
-        self.stop_btn.setFixedWidth(80)
+        self.stop_btn.setFixedWidth(68)
+        self.stop_btn.setFixedHeight(28)
         self.stop_btn.setEnabled(False)
         self.stop_btn.clicked.connect(self._stop_batch)
         btn_row.addWidget(self.stop_btn)
@@ -172,7 +196,7 @@ class TabBatch(QWidget):
         self.progress = QProgressBar()
         self.progress.setRange(0, 100)
         self.progress.setValue(0)
-        self.progress.setFixedHeight(6)
+        self.progress.setFixedHeight(3)
         main.addWidget(self.progress)
 
         self.status_label = QLabel("Siap")
@@ -181,11 +205,12 @@ class TabBatch(QWidget):
         grp_table = QGroupBox("Batch Results")
         tg = QVBoxLayout(grp_table)
         tg.setSpacing(6)
-        tg.setContentsMargins(10, 8, 10, 10)
+        tg.setContentsMargins(14, 12, 14, 12)
 
         self.table = QTableWidget()
         self.table.setColumnCount(5)
         self.table.setHorizontalHeaderLabels(["#", "Tipe", "Judul/Topik", "Status", "Aksi"])
+        self.table.setMinimumHeight(180)
         h = self.table.horizontalHeader()
         h.setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
         h.setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
@@ -198,6 +223,9 @@ class TabBatch(QWidget):
         tg.addWidget(self.table)
 
         main.addWidget(grp_table, 1)
+
+        main_scroll.setWidget(content)
+        outer.addWidget(main_scroll, 1)
 
     def _load_categories(self):
         from ui.tab_topic import TabTopic
@@ -230,7 +258,7 @@ class TabBatch(QWidget):
         self._fill_table()
 
         self.start_btn.setEnabled(False)
-        self.start_btn.setText("  Generating...")
+        self.start_btn.setText("Generating...")
         self.stop_btn.setEnabled(True)
         self._spinner.show()
         self.progress.setValue(0)
@@ -242,7 +270,7 @@ class TabBatch(QWidget):
 
         self._worker = BatchGenerateWorker(
             tasks, self.mode_combo.currentText(), lang,
-            cats, audience, count, style,
+            cats, audience, count, style, "shorts",
         )
         self._worker.topic_done.connect(self._on_topic_done)
         self._worker.script_done.connect(self._on_script_done)
@@ -277,7 +305,7 @@ class TabBatch(QWidget):
 
     def _on_finished(self):
         self.start_btn.setEnabled(True)
-        self.start_btn.setText("  Start Batch Generation")
+        self.start_btn.setText("Start Batch Generation")
         self.stop_btn.setEnabled(False)
         self._spinner.stop()
         self.progress.setValue(100)
@@ -312,21 +340,22 @@ class TabBatch(QWidget):
             status_lbl = QLabel()
             if row.status == "pending":
                 status_lbl.setText("⏳ Pending")
-                status_lbl.setStyleSheet("color: #8B95A1; font-size: 11px; background: transparent;")
+                status_lbl.setStyleSheet("color: #8B95A1; font-size: 10px; background: transparent;")
             elif row.status == "done":
                 status_lbl.setText("✓ Done")
-                status_lbl.setStyleSheet("color: #4FBF8B; font-size: 11px; background: transparent;")
+                status_lbl.setStyleSheet("color: #4FBF8B; font-size: 10px; background: transparent;")
             elif row.status == "error":
                 status_lbl.setText(f"✗ Error")
-                status_lbl.setStyleSheet("color: #E55A5A; font-size: 11px; background: transparent;")
+                status_lbl.setStyleSheet("color: #E55A5A; font-size: 10px; background: transparent;")
             elif row.status == "processing":
                 status_lbl.setText("⏳ Processing")
-                status_lbl.setStyleSheet("color: #E8A33D; font-size: 11px; background: transparent;")
+                status_lbl.setStyleSheet("color: #F5A623; font-size: 10px; background: transparent;")
             self.table.setCellWidget(i, 3, status_lbl)
 
             use_btn = QPushButton("Gunakan")
             use_btn.setProperty("class", "secondary")
-            use_btn.setFixedWidth(80)
+            use_btn.setFixedWidth(68)
+            use_btn.setFixedHeight(24)
             if row.status == "done" and row.item_type == "topic" and row.result:
                 use_btn.setEnabled(True)
                 use_btn.clicked.connect(lambda _, r=row: self._use_topic(r))

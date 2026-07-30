@@ -1,6 +1,5 @@
 from PyQt6.QtWidgets import QFrame, QVBoxLayout
 from PyQt6.QtCore import Qt
-from PyQt6.QtGui import QColor
 
 
 class Card(QFrame):
@@ -9,20 +8,8 @@ class Card(QFrame):
         self.setObjectName("ContentCard")
         self.setStyleSheet("""
             QFrame#ContentCard {
-                background: #1C2128;
-                border: 1px solid #2A3138;
-                border-radius: 10px;
+                background: #1A2330;
+                border: 1px solid #2D2D30;
+                border-radius: 4px;
             }
         """)
-        self._apply_shadow()
-
-    def _apply_shadow(self):
-        try:
-            from PyQt6.QtWidgets import QGraphicsDropShadowEffect
-            shadow = QGraphicsDropShadowEffect(self)
-            shadow.setBlurRadius(24)
-            shadow.setOffset(0, 4)
-            shadow.setColor(QColor(0, 0, 0, 80))
-            self.setGraphicsEffect(shadow)
-        except ImportError:
-            pass

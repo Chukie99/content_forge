@@ -1,11 +1,23 @@
 import csv
 import json
+import os
 from pathlib import Path
 from datetime import datetime, timedelta
 
 
+def _validate_output_path(path: str) -> bool:
+    if not path:
+        return False
+    try:
+        real_path = os.path.realpath(path)
+        return True
+    except (OSError, ValueError):
+        return False
+
+
 def _format_srt_time(seconds: float) -> str:
-    td = timedelta(seconds=max(0, seconds))
+    seconds = max(0.0, seconds)
+    td = timedelta(seconds=seconds)
     total_seconds = int(td.total_seconds())
     hours = total_seconds // 3600
     minutes = (total_seconds % 3600) // 60
@@ -15,6 +27,8 @@ def _format_srt_time(seconds: float) -> str:
 
 
 def export_srt(timeline: list, script_text: str, output_path: str) -> str:
+    if not _validate_output_path(output_path):
+        raise ValueError(f"Invalid output path: {output_path}")
     lines = script_text.split("\n")
     lines = [l.strip() for l in lines if l.strip()]
 
@@ -50,6 +64,8 @@ def export_srt(timeline: list, script_text: str, output_path: str) -> str:
 
 
 def export_text_report(topic: dict, script: str, seo: dict, timeline: list, output_path: str) -> str:
+    if not _validate_output_path(output_path):
+        raise ValueError(f"Invalid output path: {output_path}")
     lines = []
     lines.append("=" * 60)
     lines.append("CONTENTFORGE - CONTENT PRODUCTION REPORT")
@@ -94,6 +110,8 @@ def export_text_report(topic: dict, script: str, seo: dict, timeline: list, outp
 
 
 def export_csv_timeline(timeline: list, output_path: str) -> str:
+    if not _validate_output_path(output_path):
+        raise ValueError(f"Invalid output path: {output_path}")
     with open(output_path, "w", newline="", encoding="utf-8") as f:
         writer = csv.writer(f)
         writer.writerow(["Start (s)", "End (s)", "Duration (s)", "Type", "Description", "Keywords (EN)", "Keywords (ID)"])
@@ -111,6 +129,8 @@ def export_csv_timeline(timeline: list, output_path: str) -> str:
 
 
 def export_edl(timeline: list, output_path: str) -> str:
+    if not _validate_output_path(output_path):
+        raise ValueError(f"Invalid output path: {output_path}")
     lines = []
     lines.append("TITLE: ContentForge Timeline")
     lines.append("FCM: NON-DROP FRAME")
@@ -170,6 +190,8 @@ def export_seo_for_paste(seo: dict) -> dict:
 
 
 def export_all_json(topic: dict, script: str, seo: dict, timeline: list, keywords: dict, output_path: str) -> str:
+    if not _validate_output_path(output_path):
+        raise ValueError(f"Invalid output path: {output_path}")
     data = {
         "exported_at": datetime.now().isoformat(),
         "topic": topic,
@@ -184,6 +206,8 @@ def export_all_json(topic: dict, script: str, seo: dict, timeline: list, keyword
 
 def export_chapter_markers(timeline: list, output_path: str) -> str:
     """Export YouTube chapter markers in timestamp format for video description."""
+    if not _validate_output_path(output_path):
+        raise ValueError(f"Invalid output path: {output_path}")
     chapters = []
     seen_chapters = set()
 
@@ -234,6 +258,8 @@ def _format_youtube_timestamp(seconds: float) -> str:
 
 def export_srt_long(timeline: list, script_text: str, output_path: str) -> str:
     """Export SRT for long-form video with proportional timing."""
+    if not _validate_output_path(output_path):
+        raise ValueError(f"Invalid output path: {output_path}")
     import re
 
     chapter_pattern = re.compile(r"\[(?:HOOK|INTRO|CHAPTER \d+:.*?|OUTRO.*?|CTA)\]", re.IGNORECASE)
