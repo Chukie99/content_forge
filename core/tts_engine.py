@@ -2,6 +2,8 @@ import asyncio
 import tempfile
 from pathlib import Path
 
+from core.secure_store import secure_get
+
 
 AVAILABLE_VOICES = {
     "id-ID-ArdiNeural": ("Indonesian (ID) - Ardi (Male)", "id"),
@@ -88,6 +90,7 @@ def generate_voice_clone(
     output_path: str | None = None,
     language: str = "multi",
 ) -> tuple[str | None, str | None]:
+    """Local voice cloning via ChatterBox TTS (CPU-friendly)."""
     if not text.strip():
         return None, "Teks kosong"
 
@@ -117,3 +120,36 @@ def generate_voice_clone(
         return None, "chatterbox-tts tidak terinstall. Jalankan: pip install chatterbox-tts"
     except Exception as e:
         return None, f"ChatterBox error: {e}"
+
+
+def generate_voice(
+    text: str,
+    voice_id: str = "id-ID-ArdiNeural",
+    sample_path: str | None = None,
+    engine: str | None = None,
+) -> tuple[str | None, str | None]:
+    """Generate voice over, dispatching by selected TTS engine.
+
+    engine: "edge" (default), "coqui", "chatterbox", "elevenlabs", or "openrouter".
+    Falls back to the saved setting. Selecting the ChatterBox clone voice in the
+    voice combo always uses local ChatterBox cloning.
+    """
+    if engine is None:
+        engine = secure_get("tts_engine") or "edge"
+    if engine == "chatterbox" or voice_id == CHATTERBOX_VOICE_ID:
+        return generate_voice_clone(text, sample_path)
+    if engine == "coqui":
+        from core.tts_coqui import generate_coqui_clone
+        return generate_coqui_clone(text, sample_path, language="id", device="cpu")
+    if engine == "elevenlabs":
+        from core.tts_api import generate_elevenlabs
+        api_key = secure_get("tts_elevenlabs_api_key") or ""
+        voice = secure_get("tts_elevenlabs_voice") or ""
+        return generate_elevenlabs(text, api_key, voice)
+    if engine == "openrouter":
+        from core.tts_api import generate_openrouter_tts
+        api_key = secure_get("openrouter_api_key") or ""
+        model = secure_get("tts_openrouter_model") or ""
+        voice = secure_get("tts_openrouter_voice") or ""
+        return generate_openrouter_tts(text, api_key, model, voice, sample_path=sample_path)
+    return generate_voice_over(text, voice_id)

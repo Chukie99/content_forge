@@ -61,13 +61,14 @@ class TestParseTimeline:
         assert result[0]["footage_type_label"] == "🎬 Stock"
 
     def test_footage_type_labels(self):
+        from ui.components.icons import Icons
         type_map = {
-            "stock footage": "🎬 Stock",
-            "b-roll": "🎥 B-Roll",
-            "text overlay": "📝 Text",
-            "animation": "✨ Anim",
-            "screenshot": "📱 Screen",
-            "real footage": "📹 Real",
+            "stock footage": f"{Icons.FILM} Stock",
+            "b-roll": f"{Icons.VIDEO} B-Roll",
+            "text overlay": f"{Icons.FILE_TEXT} Text",
+            "animation": f"{Icons.STAR} Anim",
+            "screenshot": f"{Icons.LOCK} Screen",
+            "real footage": f"{Icons.IMAGE} Real",
         }
         for ftype, label in type_map.items():
             data = [{"segment": "Test", "footage_type": ftype}]

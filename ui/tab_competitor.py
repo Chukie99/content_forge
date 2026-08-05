@@ -196,7 +196,7 @@ class TabCompetitor(QWidget):
     def _make_comp_card(self, comp):
         card = QFrame()
         card.setStyleSheet("""
-            QFrame { background: #1A2330; border: 1px solid #2D2D30; border-radius: 4px; padding: 10px; }
+            QFrame { background: #262C36; border: 1px solid #3A4350; border-radius: 4px; padding: 10px; }
         """)
         lay = QVBoxLayout(card)
         lay.setContentsMargins(12, 10, 12, 10)

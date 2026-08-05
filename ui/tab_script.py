@@ -8,6 +8,7 @@ from PyQt6.QtMultimedia import QMediaPlayer, QAudioOutput
 from PyQt6.QtGui import QDesktopServices
 
 from core.script_engine import generate_script, save_script_to_db
+from core.script_templates import ScriptTemplateManager
 from core.translate_engine import detect_language, translate_text, TARGET_LANGS
 from ui.components.badge import Badge
 from ui.components.spinner import Spinner
@@ -74,14 +75,8 @@ class TTSWorker(QThread):
 
     def run(self):
         try:
-            from core.tts_engine import generate_voice_over, generate_voice_clone, CHATTERBOX_VOICE_ID
-            if self.voice_id == CHATTERBOX_VOICE_ID:
-                if not self.sample_path:
-                    self.error.emit("Pilih file sample suara dulu buat voice cloning.")
-                    return
-                path, err = generate_voice_clone(self.text, self.sample_path)
-            else:
-                path, err = generate_voice_over(self.text, self.voice_id)
+            from core.tts_engine import generate_voice
+            path, err = generate_voice(self.text, self.voice_id, self.sample_path)
             if err:
                 self.error.emit(err)
             else:
@@ -95,8 +90,10 @@ class TabScript(QWidget):
         super().__init__(parent)
         self._worker = None
         self._topic_data = {}
+        self._template_manager = ScriptTemplateManager()
         self._init_ui()
         self._load_voices()
+        self._load_templates()
 
     def _init_ui(self):
         outer = QVBoxLayout(self)
@@ -177,6 +174,27 @@ class TabScript(QWidget):
         self.generate_btn.clicked.connect(self._on_generate)
         r5.addWidget(self.generate_btn)
         g2.addLayout(r5)
+
+        template_row = QHBoxLayout()
+        template_row.setSpacing(8)
+        template_row.addWidget(QLabel("Template:"))
+        self.template_combo = QComboBox()
+        self.template_combo.setMinimumWidth(150)
+        self.template_combo.setFixedHeight(26)
+        self.template_combo.currentIndexChanged.connect(self._on_template_changed)
+        template_row.addWidget(self.template_combo)
+        self.template_info_label = QLabel("")
+        self.template_info_label.setWordWrap(True)
+        self.template_info_label.setStyleSheet("color: #8B95A1; font-size: 10px;")
+        template_row.addWidget(self.template_info_label, 1)
+        self.manage_templates_btn = QPushButton("Manage Templates")
+        self.manage_templates_btn.setProperty("class", "secondary")
+        self.manage_templates_btn.setFixedWidth(130)
+        self.manage_templates_btn.setFixedHeight(26)
+        self.manage_templates_btn.clicked.connect(self._manage_templates)
+        template_row.addWidget(self.manage_templates_btn)
+        g2.addLayout(template_row)
+
         main.addWidget(grp2)
 
         self.progress_bar = QProgressBar()
@@ -384,6 +402,11 @@ class TabScript(QWidget):
                 self.progress_bar.setVisible(False)
                 return
 
+        template_name = self.template_combo.currentData()
+        template = self._template_manager.get_template(template_name)
+        if template and template.style_instructions:
+            custom = template.style_instructions
+
         self._worker = Worker(
             self._topic_data.get("title", ""), self._topic_data.get("summary", ""),
             self._topic_data.get("reason", ""), self.style_combo.currentText(), custom,
@@ -555,10 +578,36 @@ class TabScript(QWidget):
         for voice_id, label in voices:
             self.tts_voice_combo.addItem(label, voice_id)
 
+    def _load_templates(self):
+        self.template_combo.clear()
+        templates = self._template_manager.get_templates()
+        for t in templates:
+            self.template_combo.addItem(t.name, t.name)
+
+    def _on_template_changed(self, index):
+        template_name = self.template_combo.currentData()
+        template = self._template_manager.get_template(template_name)
+        if template:
+            self.template_info_label.setText(template.description)
+
+    def _manage_templates(self):
+        from ui.template_dialog import TemplateDialog
+        dialog = TemplateDialog(self._template_manager, self)
+        if dialog.exec():
+            self._refresh_templates()
+
+    def _refresh_templates(self):
+        self.template_combo.clear()
+        templates = self._template_manager.get_templates()
+        for t in templates:
+            self.template_combo.addItem(t.name, t.name)
+
     def _on_voice_changed(self, index):
         from core.tts_engine import CHATTERBOX_VOICE_ID
+        from core.secure_store import secure_get
         voice_id = self.tts_voice_combo.currentData()
-        self._sample_row.setVisible(voice_id == CHATTERBOX_VOICE_ID)
+        engine = secure_get("tts_engine") or "edge"
+        self._sample_row.setVisible(voice_id == CHATTERBOX_VOICE_ID or engine == "coqui")
 
     def _load_voice_sample(self):
         from PyQt6.QtWidgets import QFileDialog

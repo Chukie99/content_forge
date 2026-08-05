@@ -42,6 +42,15 @@ def _get_headers() -> dict:
 
 
 def generate_keywords(script_text: str) -> tuple[list[str], dict, str | None, str | None]:
+    """Generate search keywords from a video script for footage search.
+
+    Args:
+        script_text: The video script text to extract keywords from.
+
+    Returns:
+        Tuple of (all_keywords, categorized_keywords, provider_name, error_message).
+        categorized_keywords has keys: visual, action, setting, mood.
+    """
     system_prompt = (
         "You are a video production assistant. Your job is to generate search keywords "
         "for finding stock footage, b-roll, and visual references for a video.\n\n"
@@ -392,16 +401,173 @@ def scrape_pixabay(query: str, max_results: int = 10) -> list[dict]:
 
 
 def scrape_x(query: str, max_results: int = 10) -> list[dict]:
-    url = f"https://x.com/search?q={quote_plus(query)}&src=typed_query&f=video"
-    return [{
-        "platform": "X",
-        "title": f"X/Twitter: {query}",
-        "url": url,
-        "channel": "X/Twitter Search",
-        "thumbnail": "",
-        "views": None,
-        "duration": "",
-    }]
+    from core.secure_store import secure_get
+
+    api_key = secure_get("x_api_key")
+    if api_key and api_key.strip():
+        return _scrape_x_api(query, max_results, api_key.strip())
+
+    return _scrape_x_web(query, max_results)
+
+
+def _scrape_x_api(query: str, max_results: int, api_key: str) -> list[dict]:
+    try:
+        resp = requests.get(
+            "https://api.x.com/2/tweets/search/recent",
+            headers={"Authorization": f"Bearer {api_key}"},
+            params={
+                "query": f"{query} has:media -is:retweet",
+                "max_results": min(max_results, 100),
+                "tweet.fields": "public_metrics,created_at,author_id,text",
+                "media.fields": "url,preview_image_url,type",
+                "expansions": "author_id,attachments.media_keys",
+            },
+            timeout=REQUEST_TIMEOUT,
+        )
+        if resp.status_code == 401:
+            return [{"error": "X API key tidak valid. Periksa di Settings.", "platform": "X"}]
+        if resp.status_code == 429:
+            return [{"error": "X API rate limit terlampaui. Coba lagi nanti.", "platform": "X"}]
+        resp.raise_for_status()
+        data = resp.json()
+
+        users = {u["id"]: u for u in data.get("includes", {}).get("users", [])}
+        media_map = {}
+        for m in data.get("includes", {}).get("media", []):
+            media_map[m["media_key"]] = m
+
+        results = []
+        for tweet in data.get("data", []):
+            metrics = tweet.get("public_metrics", {})
+            author = users.get(tweet.get("author_id"), {})
+            media_keys = tweet.get("attachments", {}).get("media_keys", [])
+
+            thumbnail = ""
+            has_video = False
+            for mk in media_keys:
+                m = media_map.get(mk, {})
+                if m.get("type") == "video":
+                    has_video = True
+                if m.get("preview_image_url"):
+                    thumbnail = m["preview_image_url"]
+                    break
+                if m.get("url"):
+                    thumbnail = m["url"]
+
+            if not has_video and media_keys:
+                continue
+
+            tweet_id = tweet.get("id", "")
+            author_username = author.get("username", "")
+            tweet_url = f"https://x.com/{author_username}/status/{tweet_id}" if author_username else ""
+
+            results.append({
+                "platform": "X",
+                "title": tweet.get("text", "")[:120],
+                "url": tweet_url,
+                "channel": f"@{author_username}" if author_username else "",
+                "thumbnail": thumbnail,
+                "views": metrics.get("impression_count"),
+                "like_count": metrics.get("like_count"),
+                "retweet_count": metrics.get("retweet_count"),
+                "duration": "",
+                "has_video": has_video,
+            })
+        return results
+
+    except requests.Timeout:
+        return [{"error": "X API timeout. Coba lagi.", "platform": "X"}]
+    except requests.ConnectionError:
+        return [{"error": "Koneksi ke X API gagal.", "platform": "X"}]
+    except requests.HTTPError as e:
+        return [{"error": f"X API error: {e}", "platform": "X"}]
+    except Exception as e:
+        return [{"error": f"Unexpected error: {e}", "platform": "X"}]
+
+
+def _scrape_x_web(query: str, max_results: int) -> list[dict]:
+    try:
+        from playwright.sync_api import sync_playwright
+    except ImportError:
+        return [{"error": "Playwright tidak terinstall. Jalankan: pip install playwright && playwright install chromium", "platform": "X"}]
+
+    search_query = f"site:x.com {query} video"
+    search_url = f"https://www.google.com/search?q={quote_plus(search_query)}&num={max_results}"
+
+    results = []
+    try:
+        with sync_playwright() as p:
+            browser = p.chromium.launch(headless=True)
+            try:
+                context = browser.new_context(
+                    user_agent=random.choice(USER_AGENTS),
+                    viewport={"width": 1280, "height": 720},
+                )
+                page = context.new_page()
+                try:
+                    page.goto(search_url, timeout=REQUEST_TIMEOUT * 1000)
+                except Exception as e:
+                    return [{"error": f"X: Gagal memuat pencarian ({e}).", "platform": "X"}]
+
+                _random_delay()
+                page.wait_for_timeout(2000)
+
+                containers = page.query_selector_all("div.g")
+
+                for container in containers[:max_results]:
+                    try:
+                        link_el = container.query_selector("a[href*='x.com']")
+                        if not link_el:
+                            link_el = container.query_selector("a[href*='twitter.com']")
+                        if not link_el:
+                            continue
+
+                        tweet_url = link_el.get_attribute("href") or ""
+                        if not tweet_url.startswith("http"):
+                            continue
+
+                        title_el = container.query_selector("h3")
+                        title = title_el.inner_text() if title_el else ""
+
+                        desc_el = container.query_selector("div[data-sncf], span[class*='st']")
+                        description = desc_el.inner_text() if desc_el else ""
+
+                        thumbnail = ""
+                        img_el = container.query_selector("img")
+                        if img_el:
+                            thumbnail = img_el.get_attribute("src") or ""
+
+                        results.append({
+                            "platform": "X",
+                            "title": title[:120] if title else f"X: {query}",
+                            "url": tweet_url,
+                            "channel": "X/Twitter",
+                            "thumbnail": thumbnail,
+                            "views": None,
+                            "duration": "",
+                            "description": description[:200],
+                        })
+                    except Exception:
+                        continue
+            finally:
+                browser.close()
+
+    except Exception as e:
+        return [{"error": f"X web scraping gagal: {str(e)}.", "platform": "X"}]
+
+    if not results:
+        x_search_url = f"https://x.com/search?q={quote_plus(query)}&src=typed_query&f=video"
+        results.append({
+            "platform": "X",
+            "title": f"Buka pencarian X: {query}",
+            "url": x_search_url,
+            "channel": "X/Twitter",
+            "thumbnail": "",
+            "views": None,
+            "duration": "",
+        })
+
+    return results
 
 
 SCRAPERS = {
@@ -419,6 +585,16 @@ def search_videos(
     platforms: list[str],
     max_results_per_platform: int = 10,
 ) -> dict[str, list[dict]]:
+    """Search for videos across multiple platforms.
+
+    Args:
+        query: Search query/keywords.
+        platforms: List of platform names (YouTube, TikTok, Instagram, Pexels, Pixabay, X).
+        max_results_per_platform: Max results to return per platform.
+
+    Returns:
+        Dict mapping platform name to list of video result dicts.
+    """
     all_results = {}
 
     for platform in platforms:

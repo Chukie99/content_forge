@@ -138,6 +138,20 @@ def generate_script(
     video_mode: str = "shorts",
     chapters: list[str] | None = None,
 ) -> tuple[str | None, str | None, str | None]:
+    """Generate a voice-over script for a video topic.
+
+    Args:
+        title: Video topic title.
+        summary: Topic summary from topic generation.
+        reason: Why this topic is interesting/viral.
+        style: Writing style (Misteri, Bersahabat, Dramatis, Edukatif, Custom).
+        custom_style: Custom style instructions when style="Custom".
+        video_mode: "shorts" for 200-600 chars, "long" for 800-2000+ words.
+        chapters: List of chapter titles for long-form scripts.
+
+    Returns:
+        Tuple of (script_text, provider_name, error_message).
+    """
     user_prompt = _build_user_prompt(title, summary, reason, style, custom_style, video_mode, chapters)
     system = LONG_FORM_SYSTEM_PROMPT if video_mode == "long" else SYSTEM_PROMPT
 

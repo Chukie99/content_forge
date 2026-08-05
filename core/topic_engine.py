@@ -3,8 +3,9 @@ import re
 from pathlib import Path
 from core.ai_client import chat_completion
 from core.db import get_recent_topics, save_topic, get_niche_templates, seed_default_niche_template
+from core.logger import get_logger
 
-DEBUG_LOG = Path(__file__).parent.parent / "debug_ai_response.txt"
+logger = get_logger("topic_engine")
 
 VALID_SCORES = {"S+", "S", "A", "B", "C"}
 
@@ -216,6 +217,21 @@ def generate_topics(
     template_id: int | None = None,
     video_mode: str = "shorts",
 ) -> tuple[list[dict], str | None, str | None]:
+    """Generate viral video topic ideas using AI.
+
+    Args:
+        mode: "Trending" or "Evergreen" - determines topic freshness.
+        language: Language code (e.g., "id", "en").
+        categories: List of content categories to focus on.
+        target_audience: Target audience description.
+        count: Number of topics to generate.
+        template_id: Niche template ID for custom clusters/emotions.
+        video_mode: "shorts" for <60s content, "long" for 8-15+ min videos.
+
+    Returns:
+        Tuple of (topics_list, provider_name, error_message).
+        topics_list contains dicts with title, summary, viral_score, etc.
+    """
     clusters, emotions, description, hook_style = _get_niche_data(template_id)
     system_prompt = _build_system_prompt(clusters, emotions, description, hook_style, video_mode)
 
@@ -240,13 +256,7 @@ def generate_topics(
             topics = _parse_topics(raw)
 
     if not topics:
-        try:
-            DEBUG_LOG.write_text(
-                f"=== PROVIDER: {provider} ===\n\n=== RAW RESPONSE ===\n{raw or '(empty)'}\n\n=== ERROR: {error}\n",
-                encoding="utf-8",
-            )
-        except Exception:
-            pass
+        logger.warning("AI response produced no valid topics. Provider: %s, Error: %s", provider, error)
         return [], provider, error or "Response AI tidak menghasilkan topik yang valid. Cek debug_ai_response.txt"
 
     saved = []

@@ -1,5 +1,7 @@
-import logging
 from core.db import get_setting, set_setting, delete_setting, get_connection
+from core.logger import get_logger
+
+logger = get_logger("secure_store")
 
 SERVICE_NAME = "ContentForge"
 

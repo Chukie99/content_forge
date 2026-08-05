@@ -25,7 +25,15 @@ Rules:
 
 
 def detect_language(text: str) -> tuple[str, str | None, str | None]:
-    """Detect language of text. Returns (language_code, provider, error)."""
+    """Detect the language of given text using AI.
+
+    Args:
+        text: Text to detect language for.
+
+    Returns:
+        Tuple of (language_code, provider_name, error_message).
+        language_code is a 2-letter ISO code (e.g., "id", "en").
+    """
     if not text.strip():
         return "id", None, "Text is empty"
 
@@ -41,7 +49,15 @@ def detect_language(text: str) -> tuple[str, str | None, str | None]:
 
 
 def translate_text(text: str, target_lang: str = "id") -> tuple[str, str | None, str | None]:
-    """Translate text to target language. Returns (translated_text, provider, error)."""
+    """Translate text to target language using AI.
+
+    Args:
+        text: Text to translate.
+        target_lang: Target language code (e.g., "id", "en", "ja").
+
+    Returns:
+        Tuple of (translated_text, provider_name, error_message).
+    """
     if not text.strip():
         return text, None, "Text is empty"
 

@@ -149,7 +149,7 @@ class TabTrending(QWidget):
     def _make_card(self, item):
         card = QFrame()
         card.setStyleSheet("""
-            QFrame { background: #1A2330; border: 1px solid #2D2D30; border-radius: 4px; padding: 10px; }
+            QFrame { background: #262C36; border: 1px solid #3A4350; border-radius: 4px; padding: 10px; }
         """)
         lay = QVBoxLayout(card)
         lay.setContentsMargins(12, 10, 12, 10)
@@ -177,7 +177,7 @@ class TabTrending(QWidget):
         for label in [item.get("emotion_trigger", ""), item.get("angle", "")]:
             if label:
                 tag = QLabel(label)
-                tag.setStyleSheet("background: #2D2D30; color: #8B95A1; border-radius: 3px; padding: 2px 5px; font-size: 9px;")
+                tag.setStyleSheet("background: #2E3540; color: #C6CCD6; border-radius: 3px; padding: 2px 5px; font-size: 9px;")
                 bottom.addWidget(tag)
         lay.addLayout(bottom)
 

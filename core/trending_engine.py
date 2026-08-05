@@ -5,8 +5,9 @@ import requests
 from pathlib import Path
 from datetime import datetime
 from core.ai_client import chat_completion
+from core.logger import get_logger
 
-DEBUG_LOG = Path(__file__).parent.parent / "debug_trending.txt"
+logger = get_logger("trending_engine")
 
 TRENDING_SYSTEM_PROMPT = """You are a trending content analyst. Given a list of trending topics from various sources, suggest 5-8 video topic ideas that are viral-worthy.
 
@@ -23,14 +24,6 @@ Output ONLY a JSON array. Nothing else.
 """
 
 
-def _log_debug(msg: str) -> None:
-    try:
-        with open(DEBUG_LOG, "a", encoding="utf-8") as f:
-            f.write(f"[{datetime.now().isoformat()}] {msg}\n")
-    except Exception:
-        pass
-
-
 def fetch_google_trends() -> list[dict]:
     results = []
     try:
@@ -42,15 +35,15 @@ def fetch_google_trends() -> list[dict]:
         if resp.status_code == 200:
             titles = re.findall(r'"title":"([^"]+)"', resp.text)
             results = [{"title": t, "source": "Google Trends"} for t in titles[:10]]
-            _log_debug(f"Google Trends: {len(results)} results")
+            logger.info("Google Trends: %d results", len(results))
         else:
-            _log_debug(f"Google Trends: HTTP {resp.status_code}")
+            logger.warning("Google Trends: HTTP %d", resp.status_code)
     except requests.Timeout:
-        _log_debug("Google Trends: timeout")
+        logger.warning("Google Trends: timeout")
     except requests.ConnectionError:
-        _log_debug("Google Trends: connection error")
+        logger.warning("Google Trends: connection error")
     except Exception as e:
-        _log_debug(f"Google Trends: unexpected error: {e}")
+        logger.error("Google Trends: unexpected error: %s", e)
     return results
 
 
@@ -63,15 +56,24 @@ def fetch_youtube_trending() -> list[dict]:
             info = ydl.extract_info("https://www.youtube.com/feed/trending?gl=ID", download=False)
             if info and "entries" in info:
                 results = [{"title": e.get("title", ""), "source": "YouTube Trending"} for e in info["entries"][:10] if e]
-                _log_debug(f"YouTube Trending: {len(results)} results")
+                logger.info("YouTube Trending: %d results", len(results))
     except ImportError:
-        _log_debug("YouTube Trending: yt-dlp not installed")
+        logger.warning("YouTube Trending: yt-dlp not installed")
     except Exception as e:
-        _log_debug(f"YouTube Trending: error: {e}")
+        logger.error("YouTube Trending: error: %s", e)
     return results
 
 
 def analyze_trends(trends: list[dict], topic: str = "") -> tuple[list[dict], str | None, str | None]:
+    """Analyze trending topics and suggest video ideas.
+
+    Args:
+        trends: List of trend dicts with 'title' and optional 'source'.
+        topic: Optional focus area to narrow suggestions.
+
+    Returns:
+        Tuple of (suggested_topics, provider_name, error_message).
+    """
     if not trends:
         return [], None, "Tidak ada trending data ditemukan"
 
@@ -106,6 +108,6 @@ def analyze_trends(trends: list[dict], topic: str = "") -> tuple[list[dict], str
                     valid.append(item)
             return valid, provider, None
     except json.JSONDecodeError:
-        _log_debug(f"Trending parse: invalid JSON response")
+        logger.warning("Trending parse: invalid JSON response")
 
     return [], provider, None

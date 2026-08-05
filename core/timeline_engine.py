@@ -1,6 +1,7 @@
 import json
 import re
 from core.ai_client import chat_completion
+from ui.components.icons import Icons
 
 SYSTEM_PROMPT = """You are a professional video editor assistant specializing in SHORT-FORM videos (TikTok, YouTube Shorts, Instagram Reels).
 
@@ -59,12 +60,12 @@ stage must be one of: "hook", "setup", "build", "climax", "resolution", "cta"
 """
 
 FOOTAGE_TYPE_MAP = {
-    "stock footage": "🎬 Stock",
-    "b-roll": "🎥 B-Roll",
-    "text overlay": "📝 Text",
-    "animation": "✨ Anim",
-    "screenshot": "📱 Screen",
-    "real footage": "📹 Real",
+    "stock footage": f"{Icons.FILM} Stock",
+    "b-roll": f"{Icons.VIDEO} B-Roll",
+    "text overlay": f"{Icons.FILE_TEXT} Text",
+    "animation": f"{Icons.STAR} Anim",
+    "screenshot": f"{Icons.LOCK} Screen",
+    "real footage": f"{Icons.IMAGE} Real",
 }
 
 LONG_FORM_SYSTEM_PROMPT = """You are a professional video editor assistant for LONG-FORM YouTube videos (8-15+ minutes).
@@ -183,6 +184,16 @@ def _parse_timeline(raw: str) -> list[dict]:
 
 
 def generate_timeline(script_text: str, video_mode: str = "shorts") -> tuple[list[dict], str | None, str | None]:
+    """Generate a footage timeline from a video script.
+
+    Args:
+        script_text: The complete video script.
+        video_mode: "shorts" for 8-15 segments, "long" for 20-40 segments.
+
+    Returns:
+        Tuple of (timeline_list, provider_name, error_message).
+        timeline_list contains segment dicts with timing, footage descriptions, and keywords.
+    """
     if not script_text.strip():
         return [], None, "Naskah kosong"
 

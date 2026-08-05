@@ -54,7 +54,16 @@ def search_youtube_competitors(query: str, max_results: int = 5) -> list[dict]:
 
 
 def analyze_competitors(query: str, niche: str = "") -> tuple[dict, str | None, str | None]:
-    """Analyze competitors for a given query/niche."""
+    """Analyze YouTube competitors for a given query/niche.
+
+    Args:
+        query: Search query to find competitor videos.
+        niche: Optional niche focus for more specific analysis.
+
+    Returns:
+        Tuple of (analysis_dict, provider_name, error_message).
+        analysis_dict contains competitors list and overall analysis.
+    """
     competitors = search_youtube_competitors(query, max_results=8)
 
     if not competitors:

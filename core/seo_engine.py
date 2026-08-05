@@ -77,6 +77,17 @@ def generate_seo(
     summary: str,
     script_text: str,
 ) -> tuple[dict | None, str | None, str | None]:
+    """Generate YouTube SEO metadata for a video.
+
+    Args:
+        title: Video title/topic.
+        summary: Topic summary.
+        script_text: The video script (used for keyword extraction).
+
+    Returns:
+        Tuple of (seo_dict, provider_name, error_message).
+        seo_dict contains titles, description, keywords, hashtags.
+    """
     if not has_api_key():
         return None, None, "API key belum diisi"
 

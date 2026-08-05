@@ -1,8 +1,8 @@
 from PyQt6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QGridLayout, QLabel,
     QComboBox, QLineEdit, QSpinBox, QPushButton, QTableWidget,
-    QTableWidgetItem, QHeaderView, QCheckBox, QGroupBox,
-    QScrollArea, QFrame, QMessageBox, QProgressBar, QRadioButton,
+    QTableWidgetItem, QHeaderView, QGroupBox,
+    QScrollArea, QFrame, QMessageBox, QProgressBar,
     QButtonGroup,
 )
 from PyQt6.QtCore import Qt, QThread, pyqtSignal
@@ -10,6 +10,7 @@ from PyQt6.QtCore import Qt, QThread, pyqtSignal
 from core.db import mark_topic_used
 from core.topic_engine import generate_topics
 from ui.components.badge import Badge
+from ui.components.icons import Icons
 from ui.components.spinner import Spinner
 
 MODE_SHORTS = "shorts"
@@ -83,30 +84,39 @@ class TabTopic(QWidget):
 
         grp_mode = QGroupBox("Video Mode")
         mode_lay = QHBoxLayout(grp_mode)
-        mode_lay.setSpacing(16)
+        mode_lay.setSpacing(10)
         mode_lay.setContentsMargins(14, 12, 14, 12)
 
         self._mode_group = QButtonGroup(self)
-        self.radio_shorts = QRadioButton("Shorts / TikTok (< 1 Menit)")
+        self.radio_shorts = QPushButton("Shorts / TikTok (< 1 Menit)")
+        self.radio_shorts.setProperty("class", "chip")
+        self.radio_shorts.setCheckable(True)
         self.radio_shorts.setChecked(True)
+        self.radio_shorts.setCursor(Qt.CursorShape.PointingHandCursor)
         self.radio_shorts.setToolTip("Topik pendek, hook kuat, durasi < 60 detik")
         self._mode_group.addButton(self.radio_shorts, 0)
         mode_lay.addWidget(self.radio_shorts)
 
-        self.radio_long = QRadioButton("YouTube Long Video (8-15+ Menit)")
+        self.radio_long = QPushButton("YouTube Long Video (8-15+ Menit)")
+        self.radio_long.setProperty("class", "chip")
+        self.radio_long.setCheckable(True)
+        self.radio_long.setCursor(Qt.CursorShape.PointingHandCursor)
         self.radio_long.setToolTip("Topik mendalam, multi-chapter, durasi 8-15+ menit")
         self._mode_group.addButton(self.radio_long, 1)
         mode_lay.addWidget(self.radio_long)
 
-        mode_lay.addSpacing(16)
+        mode_lay.addSpacing(8)
 
         self._mode_desc = QLabel("Short-form: Hook kuat, single angle, < 60 detik")
-        self._mode_desc.setStyleSheet("color: #8B95A1; font-size: 10px; padding: 4px 8px; background: #0D1218; border-radius: 3px;")
+        self._mode_desc.setStyleSheet(
+            "color: #FFB940; font-size: 10px; font-weight: 600; padding: 6px 10px; "
+            "background: #F5A6231A; border: 1px solid #F5A62344; border-radius: 6px;")
         mode_lay.addWidget(self._mode_desc)
 
         mode_lay.addStretch()
 
         self.radio_shorts.toggled.connect(self._on_mode_changed)
+        self.radio_long.toggled.connect(self._on_mode_changed)
 
         main.addWidget(grp_mode)
 
@@ -192,7 +202,7 @@ class TabTopic(QWidget):
 
         cat_scroll = QScrollArea()
         cat_scroll.setWidgetResizable(True)
-        cat_scroll.setFixedHeight(120)
+        cat_scroll.setFixedHeight(150)
         cat_scroll.setFrameShape(QFrame.Shape.NoFrame)
         cat_w = QWidget()
         self._cat_lay = QGridLayout(cat_w)
@@ -201,7 +211,7 @@ class TabTopic(QWidget):
 
         cols = 3
         for i, name in enumerate(self.DEFAULT_CATEGORIES):
-            cb = QCheckBox(name)
+            cb = self._make_category_chip(name)
             self._category_checks.append(cb)
             self._cat_lay.addWidget(cb, i // cols, i % cols)
 
@@ -212,11 +222,13 @@ class TabTopic(QWidget):
         add_row.setSpacing(8)
         self.new_cat_input = QLineEdit()
         self.new_cat_input.setPlaceholderText("Kategori baru...")
-        self.new_cat_input.setFixedHeight(26)
+        self.new_cat_input.setFixedHeight(28)
         add_row.addWidget(self.new_cat_input, 1)
         add_btn = QPushButton("+ Tambah")
-        add_btn.setFixedWidth(90)
-        add_btn.setFixedHeight(26)
+        add_btn.setProperty("class", "secondary")
+        add_btn.setMinimumWidth(90)
+        add_btn.setFixedHeight(28)
+        add_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         add_btn.clicked.connect(self._add_category)
         add_row.addWidget(add_btn)
         cat_lay.addLayout(add_row)
@@ -225,13 +237,14 @@ class TabTopic(QWidget):
 
         btn_row = QHBoxLayout()
         btn_row.addStretch()
-        self._spinner = Spinner(12, "#12181F")
+        self._spinner = Spinner(12, "#F5A623")
         self._spinner.hide()
         btn_row.addWidget(self._spinner)
-        self.generate_btn = QPushButton("Generate Topik")
+        self.generate_btn = QPushButton(f"{Icons.BOLT}  Generate Topik")
         self.generate_btn.setProperty("class", "primary")
-        self.generate_btn.setFixedWidth(160)
-        self.generate_btn.setFixedHeight(28)
+        self.generate_btn.setMinimumWidth(180)
+        self.generate_btn.setFixedHeight(36)
+        self.generate_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self.generate_btn.clicked.connect(self._on_generate)
         btn_row.addWidget(self.generate_btn)
         main.addLayout(btn_row)
@@ -282,6 +295,13 @@ class TabTopic(QWidget):
     def get_video_mode(self):
         return self._video_mode
 
+    def _make_category_chip(self, name):
+        cb = QPushButton(name)
+        cb.setProperty("class", "chip-cat")
+        cb.setCheckable(True)
+        cb.setCursor(Qt.CursorShape.PointingHandCursor)
+        return cb
+
     def _add_category(self):
         name = self.new_cat_input.text().strip()
         if not name:
@@ -289,7 +309,7 @@ class TabTopic(QWidget):
         for cb in self._category_checks:
             if cb.text() == name:
                 return
-        cb = QCheckBox(name)
+        cb = self._make_category_chip(name)
         cb.setChecked(True)
         self._category_checks.append(cb)
         count = len(self._category_checks) - 1
@@ -330,7 +350,7 @@ class TabTopic(QWidget):
 
     def _on_done(self, topics, provider):
         self.generate_btn.setEnabled(True)
-        self.generate_btn.setText("Generate Topik")
+        self.generate_btn.setText(f"{Icons.BOLT}  Generate Topik")
         self._spinner.stop()
         self.progress_bar.setVisible(False)
         self.provider_label.setText(f"{'Berhasil' if topics else 'Tidak ada topik'} • {provider}")
@@ -338,10 +358,13 @@ class TabTopic(QWidget):
         self._fill_table(topics)
         self._notify(provider)
         self._worker = None
+        if topics:
+            self.table.selectRow(0)
+            self.topic_selected.emit(self._topics[0])
 
     def _on_error(self, msg):
         self.generate_btn.setEnabled(True)
-        self.generate_btn.setText("Generate Topik")
+        self.generate_btn.setText(f"{Icons.BOLT}  Generate Topik")
         self._spinner.stop()
         self.progress_bar.setVisible(False)
         QMessageBox.critical(self, "Error", msg)
