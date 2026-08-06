@@ -11,9 +11,33 @@
 [![License](https://img.shields.io/badge/License-MIT-yellow?style=for-the-badge)](LICENSE)
 [![AI](https://img.shields.io/badge/AI-6%20Providers-E8A33D?style=for-the-badge&logo=openai&logoColor=white)](https://openrouter.ai)
 
+[![CI](https://img.shields.io/github/actions/workflow/status/Chukie99/content_forge/ci.yml?branch=master&style=for-the-badge&logo=github&label=CI)](https://github.com/Chukie99/content_forge/actions)
+[![Tests](https://img.shields.io/badge/tests-405%20passed-brightgreen?style=for-the-badge&logo=pytest&logoColor=white)](https://github.com/Chukie99/content_forge/actions)
+[![Platform](https://img.shields.io/badge/Platform-Windows-0078D6?style=for-the-badge&logo=windows&logoColor=white)](https://www.microsoft.com/windows)
+[![Repo](https://img.shields.io/github/repo-size/Chukie99/content_forge?style=for-the-badge&logo=github&color=8B5CF6)](https://github.com/Chukie99/content_forge)
+[![Last Commit](https://img.shields.io/github/last-commit/Chukie99/content_forge/master?style=for-the-badge&logo=githubactions&logoColor=white)](https://github.com/Chukie99/content_forge/commits/master)
+
 ![Dark Theme](https://img.shields.io/badge/Theme-Dark%20%2F%20Light-1C2128?style=for-the-badge)
 
 </div>
+
+---
+
+## 📑 Daftar Isi
+
+- [Fitur Utama](#-fitur-utama)
+- [Tampilan Aplikasi](#-tampilan-aplikasi)
+- [Instalasi](#-instalasi)
+- [Cara Penggunaan](#-cara-penggunaan)
+- [Tema](#-tema)
+- [Shortcut Keys](#-shortcut-keys)
+- [Tech Stack](#-tech-stack)
+- [Struktur Project](#-struktur-project)
+- [Testing](#-testing)
+- [Build to EXE](#-build-to-exe)
+- [Troubleshooting](#-troubleshooting)
+- [License](#-license)
+- [Kontribusi](#-kontribusi)
 
 ---
 
@@ -275,6 +299,35 @@ content_forge/
 └── assets/
     └── fonts/             # Custom fonts
 ```
+
+---
+
+## ✅ Testing
+
+Proyek ini menggunakan **pytest** dengan test untuk mesin core (AI, DB, engine) dan komponen UI.
+
+```bash
+# Jalankan semua test
+python -m pytest tests/ -v
+```
+
+- **405 test passing** (bot)
+- Coverage modul teruji: `core.db`, `core.ai_client`, `core.secure_store`, `core.script_engine`, `core.translate_engine`, `core.batch_renderer`, `core.ab_settings`, `core.analytics`, `core.realtime_analytics`, `core.export_engine`, `core.trending_engine`, `core.competitor_engine`, dll.
+- CI otomatis dijalankan via GitHub Actions pada tiap push ke `master` (Python 3.10/3.11/3.12).
+
+---
+
+## 📦 Build to EXE
+
+Bangun aplikasi menjadi satu executable Windows:
+
+```bash
+pip install pyinstaller
+python build.py
+# Output: dist/ContentForge.exe
+```
+
+> Catatan: `build.py` perlu `--add-data` untuk `config/selectors.json`, `style/*.qss`, dan `assets/fonts/*` agar hasil EXE punya fixture scraping, tema, dan font lengkap (lihat Langkah 9 laporan audit).
 
 ---
 
