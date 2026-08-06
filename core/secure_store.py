@@ -14,6 +14,10 @@ _SENSITIVE_KEYS = {
     "qwen_api_key",
     "pexels_api_key",
     "pixabay_api_key",
+    "tts_elevenlabs_api_key",
+    "youtube_credentials",
+    "youtube_realtime_credentials",
+    "x_api_key",
 }
 
 _keyring_available = None

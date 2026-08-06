@@ -127,6 +127,7 @@ class BatchRenderer:
 
         self._stop_requested = False
         self._paused = False
+        self._current_index = 0
         self.is_running = True
         self._thread = threading.Thread(
             target=self._run_queue,
